@@ -57,8 +57,8 @@ ausdrücklich.
 
 Außerdem startet Uvicorn mit `--no-access-log`. Das Access-Log schreibt Pfad
 und Query jeder Anfrage mit und damit Sitzungstoken, etwa aus
-`/invite/{token}` und `/ws/{session_id}?token=…`. Anfragen werden nur über das
-eigene Logging aus AP-8 protokolliert.
+`/invite/{token}`. Anfragen werden nur über das eigene Logging aus AP-8
+protokolliert.
 
 `.env.example` enthält alle Variablen mit Erklärung und Beispielwert, kein
 echter Token:
@@ -76,9 +76,10 @@ echter Token:
 | `FORWARDED_ALLOW_IPS` | `*` |
 | `READ2ME_IMAGE` | `ghcr.io/cooling75/read2me:1.0.0` |
 
-`backup.sh` sichert zuerst die Datenbank konsistent mit der Backup-Funktion
-aus Pythons `sqlite3`-Modul (`Connection.backup`), ausgeführt im laufenden
-Container, etwa über `docker compose exec read2me python …`. Kein Kopieren
+`backup.sh` sichert zuerst die Datenbank (`{DATA_DIR}/read2me.db`) konsistent
+mit der Backup-Funktion aus Pythons `sqlite3`-Modul (`Connection.backup`),
+ausgeführt im laufenden Container, etwa über
+`docker compose exec read2me python …`. Kein Kopieren
 einer offenen Datei und kein `sqlite3`-Kommandozeilenwerkzeug: Das gibt es
 weder im Image noch zwingend auf dem Host. Danach erzeugt das Skript ein
 datiertes tar.gz aus dieser Sicherung und dem Bildverzeichnis. `restore.sh`

@@ -35,7 +35,8 @@ bereits aus `X-Forwarded-For` (AP-7). Dieses Paket wertet den Header nicht
 selbst aus — sonst könnte jeder Client sich eine beliebige Adresse geben.
 
 `GET /health` prüft zusätzlich eine triviale Datenbankabfrage und den Zugriff
-auf `DATA_DIR`.
+auf `DATA_DIR`. Im Fehlerfall antwortet es mit 503 und `{"status": "error"}`,
+ohne Details wie Pfade oder Fehlermeldungen.
 
 ## Akzeptanzkriterien
 

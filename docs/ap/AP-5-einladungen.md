@@ -32,6 +32,11 @@ Token: 32 Byte aus `secrets.token_urlsafe`. Gespeichert wird ausschließlich
 `sha256(token)`. Der Klartext erscheint nur in der Antwort auf diesen einen
 Aufruf.
 
+`invites.py` bietet eine Prüffunktion: Token rein, Sitzung und Rolle oder einer
+der Fehlercodes `invalid_token`, `expired_token`, `session_closed` raus. Jede
+Stelle, die einen Sitzungstoken annimmt, nutzt sie; AP-4 nutzt sie auch für den
+WebSocket. Über HTTP wird jeder dieser Fehler zu 404.
+
 `GET /invite/{token}` prüft den Token und liefert die Leseansicht, also die
 `index.html` des gebauten Frontends. Ungültig, abgelaufen oder zu geschlossener
 Sitzung gehörend: 404.
@@ -43,9 +48,13 @@ Ungültig, abgelaufen oder zu geschlossener Sitzung gehörend: 404.
 
 Gültigkeit standardmäßig 4 Stunden, konfigurierbar über `INVITE_TTL_HOURS`.
 
-`POST /api/sessions/{session_id}/close` setzt `status` auf `closed`; danach
-werden alle Token dieser Sitzung abgewiesen und verbundene Clients erhalten
-`{"type": "bye", "reason": "session_closed"}`.
+`POST /api/sessions/{session_id}/close` setzt `status` auf `closed` und
+`closed_at`; danach werden alle Token dieser Sitzung abgewiesen. Das Schließen
+steckt in einer Funktion in `invites.py`, die auch `DELETE /api/books/{book_id}`
+nutzt: Vor dem Löschen schließt es alle offenen Sitzungen dieses Buchs.
+Sitzungen, Einladungen und Ereignisse bleiben als Datensätze stehen.
+Verbundene WebSocket-Clients trennt erst AP-4, das sich an diese Funktion
+hängt.
 
 Auch `GET /api/books/{book_id}` und die Bildauslieferung unter `/media/...`
 akzeptieren einen gültigen Sitzungstoken im Header `Authorization: Bearer …`,
@@ -61,6 +70,7 @@ außer `GET /api/invite` bleiben dem Owner vorbehalten.
 - [ ] Ein Sitzungstoken öffnet außer `GET /api/invite` und `GET /api/books/{book_id}` keinen Endpunkt unter `/api`, auch nicht `DELETE /api/books/{book_id}`: 404
 - [ ] `GET /api/invite` liefert für den Vorleser-Token die Rolle `reader`, für den Kind-Token `listener`
 - [ ] Nach dem Schließen wird jeder Token dieser Sitzung abgewiesen
+- [ ] Nach `DELETE /api/books/{book_id}` sind alle Sitzungen dieses Buchs geschlossen
 
 ## Bei Unklarheit
 

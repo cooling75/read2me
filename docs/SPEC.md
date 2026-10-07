@@ -7,7 +7,8 @@ Arbeitspaket.
 
 - Eine Instanz gehört einer Familie. Es gibt genau einen `owner`, der über die
   Umgebungsvariable `OWNER_TOKEN` authentifiziert wird.
-- Wer den Einladungslink hat, darf zuschauen. Kein Konto, keine Registrierung.
+- Wer einen Link hat, darf je nach Rolle vorlesen oder zuschauen. Kein Konto,
+  keine Registrierung.
 - Bilder liegen im Dateisystem, Metadaten in SQLite.
 
 ## Datenmodell
@@ -16,8 +17,11 @@ Arbeitspaket.
 | Feld | Typ | Hinweis |
 | --- | --- | --- |
 | id | str (uuid4) | |
-| name | str | frei wählbar |
+| name | str | beim Anlegen `owner` |
 | created_at | datetime | UTC |
+
+Beim ersten Start legt die Anwendung diesen einen owner an, falls es noch
+keinen gibt. Jede Anfrage mit gültigem `OWNER_TOKEN` gehört zu ihm.
 
 ### book
 | Feld | Typ | Hinweis |
@@ -76,13 +80,22 @@ Einlösung. `redeemed_at` hält nur den ersten Aufruf fest.
 
 Keine Inhalte, keine Namen, keine IP-Adressen.
 
-## Dateilayout für Bilder
+Wann welche Art entsteht:
+
+- `session_start`: Der Raum der Sitzung entsteht, also beim ersten `join`.
+- `page_turn`: Der Server nimmt ein `turn` an.
+- `disconnect`: Eine Verbindung bricht ab, ohne dass vorher ein `bye` kam.
+- `session_end`: Der Raum verfällt oder die Sitzung wird geschlossen.
+
+## Dateilayout
 
 ```
-data/books/{book_id}/{index}_{width}.webp
+{DATA_DIR}/books/{book_id}/{index}_{width}.webp
+{DATA_DIR}/read2me.db
 ```
 
 `width` ist 480, 1080 oder 1920. Das Original wird nicht aufbewahrt.
+`read2me.db` ist die SQLite-Datenbank.
 
 ## HTTP-Endpunkte
 
@@ -102,10 +115,10 @@ Alle unter `/api`, außer den letzten vier.
 | GET | /api/invite | Sitzungstoken | liefert `{"session_id", "book_id", "role"}` |
 | POST | /api/login | keine | Body `{"token": str}`, setzt das Owner-Cookie, 204 |
 | POST | /api/logout | keine | löscht das Owner-Cookie, 204 |
-| GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung |
+| GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung; im Fehlerfall 503 mit `{"status": "error"}`, ohne Details |
 | GET | /invite/{token} | gültiger Sitzungstoken | Leseansicht; Sitzung, Buch und Rolle holt sie über `GET /api/invite` |
 | GET | /media/books/{book_id}/{index}_{width}.webp | owner oder Sitzungstoken für das Buch dieser Sitzung | Bildauslieferung |
-| WS | /ws/{session_id} | Token als Query-Parameter `token` | Synchronisation |
+| WS | /ws/{session_id} | Sitzungstoken in der `join`-Nachricht | Synchronisation |
 
 Unberechtigter Zugriff: immer 404.
 
@@ -120,11 +133,12 @@ wenn der Token stimmt, sonst antwortet es mit 404. Der Wert des Cookies ist der
 Eigenschaften: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, Laufzeit ein
 Jahr.
 
-Ein Sitzungstoken steht im Header `Authorization: Bearer …`. Ausnahmen sind `GET /invite/{token}` (im Pfad) und
-der WebSocket (Query-Parameter `token`).
+Ein Sitzungstoken steht im Header `Authorization: Bearer …`. Ausnahmen sind
+`GET /invite/{token}` (im Pfad) und der WebSocket (in der `join`-Nachricht).
 Zugriffe mit Sitzungstoken filtern über die `owner_id` der Sitzung.
 
-Obergrenzen: 60 Seiten je Buch, 15 MB je Bild, 200 MB je Buch.
+Obergrenzen: 60 Seiten je Buch, 15 MB je Bild, 200 MB je Buch. Die 200 MB
+beziehen sich auf die gespeicherten Dateien im Verzeichnis des Buchs.
 
 ## Frontend-Adressen
 
@@ -180,6 +194,18 @@ Regeln:
    alle 5 Sekunden in die Datenbank geschrieben.
 6. Fehlercodes: `invalid_token`, `expired_token`, `session_closed`,
    `malformed`.
+7. Der Sitzungstoken steht nur in `join`, nie in der URL. Kommt `join` nicht
+   innerhalb von 10 Sekunden nach dem Verbindungsaufbau, schließt der Server
+   die Verbindung.
+8. Nach einem `error` mit `invalid_token`, `expired_token` oder
+   `session_closed` und nach einem `bye` an den Client schließt der Server die
+   Verbindung. Der Client verbindet sich dann nicht neu, sondern zeigt einen
+   Endbildschirm. Nach `malformed` bleibt die Verbindung bestehen.
+9. Ein `turn` mit einer Seite außerhalb des Buchs oder ein `point` mit Werten
+   außerhalb von 0 bis 1 beantwortet der Server mit `malformed`. Zustand und
+   Verbindung bleiben.
+10. Ein `bye` vom Client heißt: Er verlässt die Sitzung geordnet. Das zählt
+    nicht als `disconnect`.
 
 ## Fehlerkonventionen
 

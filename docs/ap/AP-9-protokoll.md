@@ -21,12 +21,13 @@ Die wenigen Zahlen, an denen sich nach einigen Abenden ablesen lässt, ob das Di
 ## Spezifikation
 
 Ereignisse `session_start`, `page_turn`, `session_end` und `disconnect` in
-die Tabelle `event` schreiben, wie in `docs/SPEC.md` beschrieben. Nur
-Sitzungskennung, Art und Zeitpunkt — keine Inhalte, keine Namen, keine
-IP-Adressen, kein externer Dienst.
+die Tabelle `event` schreiben, wie in `docs/SPEC.md` beschrieben; dort steht
+auch, wann welche Art entsteht. Nur Sitzungskennung, Art und Zeitpunkt — keine
+Inhalte, keine Namen, keine IP-Adressen, kein externer Dienst.
 
 `scripts/report.py` gibt je Sitzung eine Zeile aus: Datum, Dauer in Minuten,
-Anzahl Seitenwechsel, Anzahl Trennungen. Am Ende eine Zusammenfassung über
+Anzahl Seitenwechsel, Anzahl Trennungen. Die Dauer reicht vom ersten
+`session_start` bis zum letzten `session_end` der Sitzung. Am Ende eine Zusammenfassung über
 alle Sitzungen: Anzahl Abende, mittlere Dauer, mittlere Seitenzahl.
 
 Das Schreiben der Ereignisse darf den Sync nicht bremsen: gepuffert und in

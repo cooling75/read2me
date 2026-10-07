@@ -31,6 +31,8 @@ der Adresse aus, baut dieses Paket die Weiche.
 
 Die Ansicht liest den Token aus der Adresse `/invite/{token}` und holt sich
 über `GET /api/invite` (Token im Header) `session_id`, `book_id` und Rolle.
+Dann verbindet sie sich mit `/ws/{session_id}` und schickt den Token als erste
+Nachricht in `join`, nie in der URL.
 
 Vorleser: Bild oben, Vorlesetext groß darunter, Mitmach-Frage abgesetzt,
 Blätterknöpfe unten, Seitenzähler. Pfeiltasten und Leertaste blättern. Ein Tipp
@@ -54,6 +56,10 @@ Verbindungsabbruch: ein dezenter Hinweis am Rand, das aktuelle Bild bleibt
 stehen. Automatische Wiederverbindung mit wachsendem Abstand, höchstens alle
 10 Sekunden.
 
+Nach einem `error` mit `invalid_token`, `expired_token` oder `session_closed`
+und nach einem `bye` verbindet sich die Ansicht nicht neu, sondern zeigt einen
+Endbildschirm (Sync-Regel 8).
+
 Der bestehende Prototyp liegt als gestalterische Vorlage bei — Farbwelt und
 Aufteilung übernehmen, Inhalte nicht.
 
@@ -63,6 +69,7 @@ Aufteilung übernehmen, Inhalte nicht.
 - [ ] Die Kind-Ansicht enthält kein Bedienelement außer Beenden
 - [ ] Bei getrennter Verbindung bleibt das Bild stehen und ein Hinweis erscheint
 - [ ] Nach Wiederverbindung zeigt die Ansicht ohne Zutun die aktuelle Seite
+- [ ] Nach `bye` mit `session_closed` erscheint der Endbildschirm, und es folgt kein neuer Verbindungsversuch
 
 ## Bei Unklarheit
 
