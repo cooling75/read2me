@@ -13,6 +13,7 @@ Die beiden Ansichten, um die es geht: Vorleser mit Text und Blätterknöpfen, Ki
 - `frontend/src/lib/preload.ts`
 - `frontend/src/styles/read.css`
 - `frontend/src/pages/read.test.ts`
+- `frontend/src/main.ts`
 
 ## Dateien, die unverändert bleiben
 
@@ -22,6 +23,11 @@ Die beiden Ansichten, um die es geht: Vorleser mit Text und Blätterknöpfen, Ki
 ## Spezifikation
 
 Zwei Ansichten aus einer Datei, unterschieden durch die Rolle im Token.
+
+Die Leseansicht liegt unter `/invite/{token}` (`docs/SPEC.md`,
+Frontend-Adressen). `pages/read.ts` exportiert `mount(root: HTMLElement): void`
+und wird in `main.ts` eingetragen. Wählt `main.ts` die Seite noch nicht nach
+der Adresse aus, baut dieses Paket die Weiche.
 
 Die Ansicht liest den Token aus der Adresse `/invite/{token}` und holt sich
 über `GET /api/invite` (Token im Header) `session_id`, `book_id` und Rolle.

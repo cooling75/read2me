@@ -100,6 +100,8 @@ Alle unter `/api`, außer den letzten vier.
 | POST | /api/sessions | owner | Body `{"book_id": str}`, liefert `{"session_id", "reader_url", "invite_url"}` |
 | POST | /api/sessions/{session_id}/close | owner | Sitzung beenden |
 | GET | /api/invite | Sitzungstoken | liefert `{"session_id", "book_id", "role"}` |
+| POST | /api/login | keine | Body `{"token": str}`, setzt das Owner-Cookie, 204 |
+| POST | /api/logout | keine | löscht das Owner-Cookie, 204 |
 | GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung |
 | GET | /invite/{token} | gültiger Sitzungstoken | Leseansicht; Sitzung, Buch und Rolle holt sie über `GET /api/invite` |
 | GET | /media/books/{book_id}/{index}_{width}.webp | owner oder Sitzungstoken für das Buch dieser Sitzung | Bildauslieferung |
@@ -112,12 +114,32 @@ Unberechtigter Zugriff: immer 404.
 der Rolle `listener` (Kind).
 
 Der Owner meldet sich mit `OWNER_TOKEN` im Header `Authorization: Bearer …`
-oder per Cookie an (AP-2). Ein Sitzungstoken steht im Header
-`Authorization: Bearer …`. Ausnahmen sind `GET /invite/{token}` (im Pfad) und
+oder über das Cookie `read2me_owner` an. `POST /api/login` setzt das Cookie,
+wenn der Token stimmt, sonst antwortet es mit 404. Der Wert des Cookies ist der
+`OWNER_TOKEN` selbst; wer ihn in `.env` wechselt, meldet damit alle Geräte ab.
+Eigenschaften: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, Laufzeit ein
+Jahr.
+
+Ein Sitzungstoken steht im Header `Authorization: Bearer …`. Ausnahmen sind `GET /invite/{token}` (im Pfad) und
 der WebSocket (Query-Parameter `token`).
 Zugriffe mit Sitzungstoken filtern über die `owner_id` der Sitzung.
 
 Obergrenzen: 60 Seiten je Buch, 15 MB je Bild, 200 MB je Buch.
+
+## Frontend-Adressen
+
+| Adresse | Seite | Paket |
+| --- | --- | --- |
+| `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen | AP-11 |
+| `/#/import` | Buch importieren | AP-3 |
+| `/#/books/{book_id}` | Texte und Fragen je Seite | AP-11 |
+| `/invite/{token}` | Leseansicht | AP-6 |
+
+Die Seiten des Owners verwenden Hash-Adressen. Der Teil nach `#` erreicht den
+Server nie, er muss also nur `/` und `/invite/{token}` ausliefern.
+
+`frontend/src/main.ts` wählt die Seite anhand der Adresse. Jede Seite
+exportiert `mount(root: HTMLElement): void`.
 
 ## Sync-Protokoll
 

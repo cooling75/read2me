@@ -35,12 +35,12 @@ Bei Unklarheit: abbrechen und fragen.
 | `CLAUDE.md` | Projektregeln, gelten in jeder Sitzung |
 | `docs/SPEC.md` | Datenmodell, Endpunkte, Sync-Protokoll — verbindlich |
 | `docs/arbeitsweise.md` | Modellwahl, Prüfliste, Umgang mit Fehlschlägen |
-| `docs/ap/` | die elf Arbeitspakete |
+| `docs/ap/` | die Arbeitspakete |
 
 ## Reihenfolge
 
 ```
-AP-0 ──┬── AP-1 ──┬── AP-2 ──┬── AP-3
+AP-0 ──┬── AP-1 ──┬── AP-2 ──┬── AP-3 ── AP-11
        │          │          └── AP-5
        │          └── AP-4 ──┬── AP-6
        │                     └── AP-9
@@ -48,4 +48,5 @@ AP-0 ──┬── AP-1 ──┬── AP-2 ──┬── AP-3
 ```
 
 AP-6 braucht AP-4 und AP-5. AP-8 braucht AP-2, AP-5 und AP-7.
+AP-11 braucht AP-3 und AP-5.
 AP-10 ist optional und nur für Instanzen ohne eigenen Reverse Proxy.

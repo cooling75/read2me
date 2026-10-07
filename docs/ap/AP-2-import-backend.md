@@ -9,11 +9,13 @@ Bücher anlegen, Seitenbilder hochladen, in drei Auflösungen ablegen, umsortier
 ## Dateien, die entstehen oder sich ändern
 
 - `backend/app/api/books.py`
+- `backend/app/api/login.py`
 - `backend/app/images.py`
 - `backend/app/auth.py`
 - `backend/app/main.py`
 - `backend/tests/test_books.py`
 - `backend/tests/test_images.py`
+- `backend/tests/test_login.py`
 
 ## Dateien, die unverändert bleiben
 
@@ -31,8 +33,12 @@ Dazu die Bildauslieferung `GET /media/books/{book_id}/{index}_{width}.webp`
 für den Owner. Den Zugriff mit Sitzungstoken ergänzt AP-5.
 
 `auth.py` prüft den `OWNER_TOKEN` aus dem Header `Authorization: Bearer ...`
-oder einem gleichnamigen Cookie. Fehlt oder stimmt er nicht: 404 bei allen
-Ressourcen-Endpunkten.
+oder dem Cookie `read2me_owner`, verglichen mit `secrets.compare_digest`.
+Fehlt oder stimmt er nicht: 404 bei allen Ressourcen-Endpunkten.
+
+`api/login.py` baut `POST /api/login` und `POST /api/logout` nach
+`docs/SPEC.md`, einschließlich der Eigenschaften des Cookies. Weil das Cookie
+`Secure` ist, verwenden die Tests `https://testserver` als Basis-URL.
 
 `images.py` erzeugt je hochgeladenem Bild WebP in 480, 1080 und 1920 Pixeln
 Breite unter `data/books/{book_id}/{index}_{width}.webp`, Seitenverhältnis
@@ -55,6 +61,8 @@ Verzeichnis des Buchs.
 - [ ] Ein Bild über 15 MB wird mit 413 abgewiesen
 - [ ] Nach DELETE ist das Buchverzeichnis auf der Platte leer
 - [ ] `/media` liefert ein Bild nur mit gültigem Owner-Token, sonst 404
+- [ ] `POST /api/login` mit richtigem Token setzt `read2me_owner` mit `HttpOnly`, `Secure` und `SameSite=Strict`; danach liefert `GET /api/books` ohne Header 200
+- [ ] `POST /api/login` mit falschem Token antwortet mit 404 und setzt kein Cookie
 
 ## Bei Unklarheit
 

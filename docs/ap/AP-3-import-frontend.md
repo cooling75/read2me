@@ -13,6 +13,7 @@ Eine Seite, auf der ein Buch aus Fotos entsteht: auswählen, sortieren, zuschnei
 - `frontend/src/lib/api.ts`
 - `frontend/src/styles/import.css`
 - `frontend/src/pages/import.test.ts`
+- `frontend/src/main.ts`
 
 ## Dateien, die unverändert bleiben
 
@@ -20,6 +21,11 @@ Eine Seite, auf der ein Buch aus Fotos entsteht: auswählen, sortieren, zuschnei
 - `frontend/src/pages/read.ts`
 
 ## Spezifikation
+
+Die Seite liegt unter `/#/import` (`docs/SPEC.md`, Frontend-Adressen).
+`pages/import.ts` exportiert `mount(root: HTMLElement): void` und wird in
+`main.ts` eingetragen. Wählt `main.ts` die Seite noch nicht nach der Adresse
+aus, baut dieses Paket die Weiche.
 
 Ablauf auf einer Seite: Titel eingeben, Fotos über ein Dateifeld wählen
 (`accept="image/*"`, `multiple`), Vorschau als Raster in Auswahlreihenfolge.

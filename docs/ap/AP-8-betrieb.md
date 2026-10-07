@@ -26,7 +26,8 @@ Sitzungskennung. Niemals Token, Dateinamen von Nutzerbildern, Buchtitel oder
 IP-Adressen.
 
 Rate Limits im Speicher, je Client-IP: 10 Sitzungserstellungen je Minute,
-60 Bilduploads je Minute, 20 WebSocket-Verbindungsaufbauten je Minute.
+60 Bilduploads je Minute, 20 WebSocket-Verbindungsaufbauten je Minute,
+10 Anmeldeversuche (`POST /api/login`) je Minute.
 Überschreitung: 429 beziehungsweise Ablehnung des Verbindungsaufbaus.
 
 Die Client-IP ist `request.client.host`. Hinter dem Proxy setzt Uvicorn sie
@@ -39,6 +40,7 @@ auf `DATA_DIR`.
 ## Akzeptanzkriterien
 
 - [ ] Elf Sitzungserstellungen in einer Minute von derselben IP führen zu einer 429-Antwort
+- [ ] Elf Anmeldeversuche in einer Minute von derselben IP führen zu einer 429-Antwort
 - [ ] Ein Test durchsucht die Logausgabe eines vollständigen Ablaufs auf Token, Buchtitel und IP-Adressen und findet nichts
 - [ ] `/health` meldet einen Fehler, wenn `DATA_DIR` nicht beschreibbar ist
 - [ ] Kein Code in diesem Paket liest `X-Forwarded-For` direkt
