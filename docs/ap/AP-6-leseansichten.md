@@ -23,6 +23,9 @@ Die beiden Ansichten, um die es geht: Vorleser mit Text und Blätterknöpfen, Ki
 
 Zwei Ansichten aus einer Datei, unterschieden durch die Rolle im Token.
 
+Die Ansicht liest den Token aus der Adresse `/invite/{token}` und holt sich
+über `GET /api/invite` (Token im Header) `session_id`, `book_id` und Rolle.
+
 Vorleser: Bild oben, Vorlesetext groß darunter, Mitmach-Frage abgesetzt,
 Blätterknöpfe unten, Seitenzähler. Pfeiltasten und Leertaste blättern. Ein Tipp
 aufs Bild sendet `point` mit Anteilen.

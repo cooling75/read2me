@@ -99,8 +99,9 @@ Alle unter `/api`, außer den letzten vier.
 | PATCH | /api/pages/{page_id} | owner | Body `{"text": str\|null, "question": str\|null}` |
 | POST | /api/sessions | owner | Body `{"book_id": str}`, liefert `{"session_id", "reader_url", "invite_url"}` |
 | POST | /api/sessions/{session_id}/close | owner | Sitzung beenden |
+| GET | /api/invite | Sitzungstoken | liefert `{"session_id", "book_id", "role"}` |
 | GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung |
-| GET | /invite/{token} | gültiger Sitzungstoken | Leseansicht mit der Rolle aus dem Token |
+| GET | /invite/{token} | gültiger Sitzungstoken | Leseansicht; Sitzung, Buch und Rolle holt sie über `GET /api/invite` |
 | GET | /media/books/{book_id}/{index}_{width}.webp | owner oder Sitzungstoken für das Buch dieser Sitzung | Bildauslieferung |
 | WS | /ws/{session_id} | Token als Query-Parameter `token` | Synchronisation |
 

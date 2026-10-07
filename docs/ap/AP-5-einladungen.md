@@ -32,9 +32,14 @@ Token: 32 Byte aus `secrets.token_urlsafe`. Gespeichert wird ausschließlich
 `sha256(token)`. Der Klartext erscheint nur in der Antwort auf diesen einen
 Aufruf.
 
-`GET /invite/{token}` prüft den Token und liefert die Leseansicht mit der im
-Token hinterlegten Rolle. Ungültig, abgelaufen oder zu geschlossener Sitzung
-gehörend: 404.
+`GET /invite/{token}` prüft den Token und liefert die Leseansicht, also die
+`index.html` des gebauten Frontends. Ungültig, abgelaufen oder zu geschlossener
+Sitzung gehörend: 404.
+
+`GET /api/invite` mit dem Sitzungstoken im Header `Authorization: Bearer …`
+liefert `{"session_id", "book_id", "role"}`. Damit wählt die Leseansicht
+zwischen Vorleser und Kind und verbindet sich mit `/ws/{session_id}`.
+Ungültig, abgelaufen oder zu geschlossener Sitzung gehörend: 404.
 
 Gültigkeit standardmäßig 4 Stunden, konfigurierbar über `INVITE_TTL_HOURS`.
 
@@ -45,7 +50,7 @@ werden alle Token dieser Sitzung abgewiesen und verbundene Clients erhalten
 Auch `GET /api/books/{book_id}` und die Bildauslieferung unter `/media/...`
 akzeptieren einen gültigen Sitzungstoken im Header `Authorization: Bearer …`,
 aber nur für das Buch dieser Sitzung. Alle anderen Endpunkte unter `/api`
-bleiben dem Owner vorbehalten.
+außer `GET /api/invite` bleiben dem Owner vorbehalten.
 
 ## Akzeptanzkriterien
 
@@ -53,7 +58,8 @@ bleiben dem Owner vorbehalten.
 - [ ] Der Klartext-Token erscheint in keinem Logeintrag — ein Test durchsucht die Logausgabe
 - [ ] Ein Token für Sitzung A funktioniert nicht für Sitzung B
 - [ ] Ein Sitzungstoken erlaubt `GET /api/books/{book_id}` und `/media` nur für das Buch dieser Sitzung, sonst 404
-- [ ] Ein Sitzungstoken öffnet keinen anderen Endpunkt unter `/api`, auch nicht `DELETE /api/books/{book_id}`: 404
+- [ ] Ein Sitzungstoken öffnet außer `GET /api/invite` und `GET /api/books/{book_id}` keinen Endpunkt unter `/api`, auch nicht `DELETE /api/books/{book_id}`: 404
+- [ ] `GET /api/invite` liefert für den Vorleser-Token die Rolle `reader`, für den Kind-Token `listener`
 - [ ] Nach dem Schließen wird jeder Token dieser Sitzung abgewiesen
 
 ## Bei Unklarheit
