@@ -1,0 +1,95 @@
+# AP-7 — Deployment hinter vorhandenem Reverse Proxy
+
+**Modell:** günstig · **Hängt ab von:** AP-0
+
+## Ziel
+
+Die Anwendung läuft als einzelner Container hinter einem bereits vorhandenen Reverse Proxy — für die erste Instanz hinter Traefik — und es gibt einen Weg zurück aus einer Sicherung. Ein eigener Proxy gehört nicht in dieses Paket; den bringt erst AP-10 für Selbsthoster ohne Proxy mit.
+
+## Dateien, die entstehen oder sich ändern
+
+- `docker-compose.yml`
+- `.env.example`
+- `Dockerfile`
+- `scripts/backup.sh`
+- `scripts/restore.sh`
+- `docs/betrieb.md`
+
+## Dateien, die unverändert bleiben
+
+- `backend/`
+- `frontend/`
+
+## Spezifikation
+
+`docker-compose.yml` mit genau einem Dienst `read2me`. Kein eigener Proxy,
+keine veröffentlichten Ports — der Container ist nur über das Netzwerk des
+Proxys erreichbar. Das Datenverzeichnis liegt als benanntes Volume vor.
+
+Der Dienst tritt einem externen Docker-Netzwerk bei, dessen Name aus `.env`
+kommt (`PROXY_NETWORK`).
+
+Traefik-Labels, alle Werte aus `.env`, keine fest eingetragenen Namen:
+
+- `traefik.enable=true`
+- Router-Regel ``Host(`${DOMAIN}`)``
+- Entrypoint aus `TRAEFIK_ENTRYPOINT`
+- Certresolver aus `TRAEFIK_CERTRESOLVER`
+- Service-Port 8000
+- `traefik.docker.network=${PROXY_NETWORK}`
+
+Nur Label-Syntax verwenden, die in Traefik v2 und v3 gleich ist.
+
+WebSocket braucht in Traefik keine Zusatzkonfiguration. Damit ruhende
+Verbindungen nicht von Proxy-Zeitlimits getrennt werden, sendet der Server
+alle 20 Sekunden einen WebSocket-Ping: Uvicorn mit `--ws-ping-interval 20`.
+
+Uvicorn startet im `Dockerfile` mit `--proxy-headers` und
+`--forwarded-allow-ips` aus `FORWARDED_ALLOW_IPS`, damit die Anwendung die
+Client-Adresse sieht und nicht die des Proxys. Standardwert `*` — zulässig nur,
+weil der Container keinen Port veröffentlicht; `docs/betrieb.md` sagt das
+ausdrücklich.
+
+`.env.example` enthält alle Variablen mit Erklärung und Beispielwert, kein
+echter Token:
+
+| Variable | Beispiel |
+| --- | --- |
+| `DOMAIN` | `vorlesen.example.org` |
+| `BASE_URL` | `https://vorlesen.example.org` |
+| `OWNER_TOKEN` | Platzhalter mit Hinweis zur Erzeugung |
+| `INVITE_TTL_HOURS` | `4` |
+| `DATA_DIR` | `/data` |
+| `PROXY_NETWORK` | `proxy` |
+| `TRAEFIK_ENTRYPOINT` | `websecure` |
+| `TRAEFIK_CERTRESOLVER` | `letsencrypt` |
+| `FORWARDED_ALLOW_IPS` | `*` |
+
+`backup.sh` erzeugt ein datiertes tar.gz aus SQLite-Datei und Bildverzeichnis,
+nachdem die Datenbank mit `.backup` konsistent gesichert wurde — kein Kopieren
+einer offenen Datei. `restore.sh` spielt ein Archiv zurück.
+
+`docs/betrieb.md`, höchstens zwei Seiten:
+
+1. Voraussetzungen: DNS-Eintrag für `DOMAIN` zeigt auf den Server; Traefik
+   läuft; Netzwerkname, Entrypoint und Certresolver stehen in der eigenen
+   Traefik-Konfiguration und gehören in `.env`.
+2. Einrichten, aktualisieren, sichern, zurückspielen.
+3. Andere Reverse Proxys: Der Proxy muss WebSocket-Upgrades für `/ws/`
+   durchreichen und `X-Forwarded-For` setzen; für nginx die nötigen Zeilen
+   als kurzes Beispiel.
+4. Ohne eigenen Proxy: Verweis auf den All-in-One-Weg aus AP-10.
+
+## Akzeptanzkriterien
+
+- [ ] Hinter einem laufenden Traefik führt `docker compose up -d` zu einer erreichbaren HTTPS-Adresse unter `DOMAIN`
+- [ ] `docker compose ps` zeigt für `read2me` keine Port-Zuordnung auf dem Host
+- [ ] Eine WebSocket-Verbindung durch Traefik bleibt fünf Minuten ohne jede Nachricht bestehen
+- [ ] Das `Dockerfile` startet Uvicorn mit `--proxy-headers`, `--forwarded-allow-ips` und `--ws-ping-interval 20`
+- [ ] Wiederherstellung aus dem Archiv ergibt denselben Datenstand
+- [ ] `.env.example` enthält keinen echten Token
+
+## Bei Unklarheit
+
+Abbrechen und fragen. Nichts annehmen, nichts erfinden, nichts
+außerhalb der genannten Dateien ändern.

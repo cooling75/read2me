@@ -1,0 +1,49 @@
+# AP-8 — Betriebsminimum
+
+**Modell:** günstig · **Hängt ab von:** AP-2, AP-5, AP-7
+
+## Ziel
+
+Das Nötigste, damit die Instanz öffentlich stehen kann, ohne dass es unangenehm wird.
+
+## Dateien, die entstehen oder sich ändern
+
+- `backend/app/logging.py`
+- `backend/app/limits.py`
+- `backend/app/main.py`
+- `backend/tests/test_limits.py`
+
+## Dateien, die unverändert bleiben
+
+- `backend/app/sync.py`
+- `backend/app/api/`
+- `frontend/`
+
+## Spezifikation
+
+Strukturierte Logs als JSON-Zeilen mit Zeitstempel, Ereignis und
+Sitzungskennung. Niemals Token, Dateinamen von Nutzerbildern, Buchtitel oder
+IP-Adressen.
+
+Rate Limits im Speicher, je Client-IP: 10 Sitzungserstellungen je Minute,
+60 Bilduploads je Minute, 20 WebSocket-Verbindungsaufbauten je Minute.
+Überschreitung: 429 beziehungsweise Ablehnung des Verbindungsaufbaus.
+
+Die Client-IP ist `request.client.host`. Hinter dem Proxy setzt Uvicorn sie
+bereits aus `X-Forwarded-For` (AP-7). Dieses Paket wertet den Header nicht
+selbst aus — sonst könnte jeder Client sich eine beliebige Adresse geben.
+
+`GET /health` prüft zusätzlich eine triviale Datenbankabfrage und den Zugriff
+auf `DATA_DIR`.
+
+## Akzeptanzkriterien
+
+- [ ] Elf Sitzungserstellungen in einer Minute von derselben IP führen zu einer 429-Antwort
+- [ ] Ein Test durchsucht die Logausgabe eines vollständigen Ablaufs auf Token, Buchtitel und IP-Adressen und findet nichts
+- [ ] `/health` meldet einen Fehler, wenn `DATA_DIR` nicht beschreibbar ist
+- [ ] Kein Code in diesem Paket liest `X-Forwarded-For` direkt
+
+## Bei Unklarheit
+
+Abbrechen und fragen. Nichts annehmen, nichts erfinden, nichts
+außerhalb der genannten Dateien ändern.

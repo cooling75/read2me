@@ -1,0 +1,44 @@
+# AP-9 — Ereignisprotokoll
+
+**Modell:** günstig · **Hängt ab von:** AP-4
+
+## Ziel
+
+Die wenigen Zahlen, an denen sich nach einigen Abenden ablesen lässt, ob das Ding benutzt wird.
+
+## Dateien, die entstehen oder sich ändern
+
+- `backend/app/events.py`
+- `backend/app/sync.py`
+- `scripts/report.py`
+- `backend/tests/test_events.py`
+
+## Dateien, die unverändert bleiben
+
+- `backend/app/api/`
+- `frontend/`
+
+## Spezifikation
+
+Ereignisse `session_start`, `page_turn`, `session_end` und `disconnect` in
+die Tabelle `event` schreiben, wie in `docs/SPEC.md` beschrieben. Nur
+Sitzungskennung, Art und Zeitpunkt — keine Inhalte, keine Namen, keine
+IP-Adressen, kein externer Dienst.
+
+`scripts/report.py` gibt je Sitzung eine Zeile aus: Datum, Dauer in Minuten,
+Anzahl Seitenwechsel, Anzahl Trennungen. Am Ende eine Zusammenfassung über
+alle Sitzungen: Anzahl Abende, mittlere Dauer, mittlere Seitenzahl.
+
+Das Schreiben der Ereignisse darf den Sync nicht bremsen: gepuffert und in
+Stapeln geschrieben, nicht je Ereignis einzeln.
+
+## Akzeptanzkriterien
+
+- [ ] Nach einem simulierten Vorleseabend gibt `report.py` Dauer, Seitenwechsel und Trennungen korrekt aus
+- [ ] Die Tabelle `event` enthält nach einem vollständigen Ablauf keine Inhalte und keine Namen
+- [ ] Bei 100 Seitenwechseln in schneller Folge bleibt die Zustellzeit unter 100 ms
+
+## Bei Unklarheit
+
+Abbrechen und fragen. Nichts annehmen, nichts erfinden, nichts
+außerhalb der genannten Dateien ändern.

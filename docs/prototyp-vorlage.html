@@ -1,0 +1,635 @@
+<title>Nachtlicht</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Nunito:wght@400;600;700&display=swap">
+<style>
+  :root{
+    --ground:#12172B; --ground-deep:#0A0E1C; --surface:#1C2440; --surface-2:#273156;
+    --line:#39436B; --lamp:#F2B24C; --lamp-soft:#F7D98A; --rose:#E8836B; --mint:#79C6A4;
+    --ink:#F1EADD; --ink-soft:#9AA3BE;
+    --display:"Fraunces",Georgia,"Times New Roman",serif;
+    --body:"Nunito","Segoe UI",system-ui,sans-serif;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:var(--body); font-size:16px; line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  #app{min-height:100%; display:flex; flex-direction:column}
+  button{font:inherit; color:inherit; background:none; border:none; cursor:pointer}
+  :focus-visible{outline:2px solid var(--lamp); outline-offset:3px; border-radius:6px}
+  @media (prefers-reduced-motion: reduce){*{animation:none!important; transition:none!important}}
+
+  /* ---------- Startseite ---------- */
+  .home{flex:1; display:flex; flex-direction:column; gap:32px; padding:16px; padding-block:32px 48px; max-width:900px; margin:0 auto; width:100%}
+  .brand{display:flex; flex-direction:column; gap:10px}
+  .brand h1{font-family:var(--display); font-weight:600; font-size:clamp(2rem,7vw,3rem); margin:0; letter-spacing:-.01em; text-wrap:balance}
+  .brand .kicker{font-size:.76rem; letter-spacing:.16em; text-transform:uppercase; color:var(--lamp); font-weight:700}
+  .brand p{margin:0; color:var(--ink-soft); max-width:48ch}
+
+  .shelf{display:flex; flex-direction:column; gap:14px}
+  .shelf h2, .roles h2{font-family:var(--display); font-size:1.05rem; font-weight:600; margin:0; color:var(--ink-soft); letter-spacing:.02em}
+  .covers{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px}
+  .cover{
+    display:flex; flex-direction:column; text-align:left; gap:0;
+    background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden;
+    transition:border-color .18s ease, transform .18s ease;
+  }
+  .cover[aria-pressed="true"]{border-color:var(--lamp); transform:translateY(-3px)}
+  .cover svg{display:block; width:100%; height:auto; aspect-ratio:400/250}
+  .cover .meta{padding:12px 14px 14px; display:flex; flex-direction:column; gap:3px}
+  .cover .meta strong{font-family:var(--display); font-weight:600; font-size:1.02rem; line-height:1.25; text-wrap:balance}
+  .cover .meta span{font-size:.82rem; color:var(--ink-soft)}
+
+  .roles{display:flex; flex-direction:column; gap:14px}
+  .role-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px}
+  .role{
+    display:flex; align-items:flex-start; gap:12px; padding:16px;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:14px; text-align:left;
+  }
+  .role:hover{border-color:var(--lamp)}
+  .role .dot{width:34px; height:34px; flex:none; border-radius:50%; display:grid; place-items:center; font-size:1.05rem}
+  .role.read .dot{background:rgba(242,178,76,.18); color:var(--lamp)}
+  .role.listen .dot{background:rgba(121,198,164,.18); color:var(--mint)}
+  .role.demo .dot{background:rgba(232,131,107,.18); color:var(--rose)}
+  .role b{display:block; font-weight:700; font-size:.97rem}
+  .role small{display:block; color:var(--ink-soft); font-size:.83rem; line-height:1.45}
+
+  .note{font-size:.82rem; color:var(--ink-soft); border-top:1px solid var(--line); padding-top:16px; max-width:60ch}
+  .note code{font-family:var(--body); color:var(--lamp)}
+
+  /* ---------- Vorleser-Ansicht ---------- */
+  .stage{flex:1; display:flex; flex-direction:column; min-height:0}
+  .bar{
+    display:flex; align-items:center; gap:12px; padding:10px 16px;
+    background:var(--ground-deep); border-bottom:1px solid var(--line);
+    position:sticky; top:env(safe-area-inset-top,0px); z-index:5;
+  }
+  .bar .title{font-family:var(--display); font-weight:600; font-size:.95rem; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pill{
+    display:inline-flex; align-items:center; gap:6px; font-size:.72rem; font-weight:700;
+    letter-spacing:.06em; text-transform:uppercase; padding:4px 9px; border-radius:99px;
+    border:1px solid var(--line); color:var(--ink-soft); white-space:nowrap;
+  }
+  .pill .led{width:7px; height:7px; border-radius:50%; background:var(--ink-soft)}
+  .pill.live{color:var(--mint); border-color:rgba(121,198,164,.45)}
+  .pill.live .led{background:var(--mint); box-shadow:0 0 0 3px rgba(121,198,164,.18)}
+  .bar .exit{font-size:.85rem; color:var(--ink-soft); padding:4px 8px}
+  .bar .exit:hover{color:var(--ink)}
+
+  .reader{flex:1; display:grid; grid-template-rows:auto 1fr auto; min-height:0}
+  .art{position:relative; background:var(--ground-deep); overflow:hidden}
+  .art svg{display:block; width:100%; height:auto; aspect-ratio:400/250; max-width:100%}
+  .art.tappable{cursor:crosshair}
+  .spot{position:absolute; width:76px; height:76px; margin:-38px 0 0 -38px; border-radius:50%;
+    background:radial-gradient(circle,rgba(247,217,138,.85),rgba(247,217,138,0) 70%); pointer-events:none;
+    animation:pulse 1.6s ease-out forwards}
+  @keyframes pulse{0%{transform:scale(.4); opacity:0}18%{transform:scale(1); opacity:1}100%{transform:scale(1.5); opacity:0}}
+
+  .text{padding:20px 16px 8px; max-width:640px; margin:0 auto; width:100%; display:flex; flex-direction:column; gap:16px; overflow-y:auto}
+  .text p{margin:0; font-size:clamp(1.15rem,2.6vw,1.45rem); line-height:1.65; text-wrap:pretty}
+  .ask{
+    display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-radius:12px;
+    background:rgba(242,178,76,.09); border-left:3px solid var(--lamp); font-size:.92rem; color:var(--lamp-soft);
+  }
+  .ask b{display:block; font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; color:var(--lamp); margin-bottom:2px}
+
+  .controls{display:flex; align-items:center; gap:12px; padding:14px 16px;
+    padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));
+    border-top:1px solid var(--line); background:var(--ground-deep); max-width:640px; margin:0 auto; width:100%}
+  .turn{flex:1; display:flex; align-items:center; justify-content:center; gap:8px; padding:14px;
+    border-radius:12px; background:var(--surface-2); border:1px solid var(--line); font-weight:700; font-size:.95rem}
+  .turn:hover:not(:disabled){border-color:var(--lamp)}
+  .turn:disabled{opacity:.35; cursor:default}
+  .turn.next{background:var(--lamp); color:#20180A; border-color:var(--lamp)}
+  .counter{font-variant-numeric:tabular-nums; font-size:.85rem; color:var(--ink-soft); min-width:3.6em; text-align:center}
+
+  /* ---------- Kind-Ansicht ---------- */
+  .child{flex:1; position:relative; display:flex; flex-direction:column; background:var(--ground-deep); min-height:0}
+  .child .art{flex:1; display:grid; place-items:center}
+  .child .art svg{width:100%; height:100%; aspect-ratio:auto; object-fit:cover}
+  .dots{display:flex; gap:7px; justify-content:center; padding:12px; padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .dots i{width:7px; height:7px; border-radius:50%; background:var(--line)}
+  .dots i.on{background:var(--lamp); width:20px; border-radius:99px}
+  .waiting{position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:24px; gap:10px;
+    background:rgba(10,14,28,.92); font-family:var(--display); font-size:1.1rem; color:var(--ink-soft)}
+  .heart{position:absolute; font-size:2.4rem; pointer-events:none; animation:float 1.4s ease-out forwards}
+  @keyframes float{0%{transform:translateY(0) scale(.6); opacity:0}25%{opacity:1; transform:translateY(-10px) scale(1)}100%{transform:translateY(-70px) scale(1); opacity:0}}
+
+  /* ---------- Demo (beide Seiten) ---------- */
+  .demo-wrap{flex:1; display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); min-height:0}
+  .demo-pane{background:var(--ground); display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden}
+  .demo-label{font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; font-weight:700; padding:8px 14px; color:var(--ink-soft); background:var(--ground-deep)}
+  .demo-pane .text{padding:14px 14px 4px; flex:1}
+  .demo-pane #dchild{flex:1; min-height:0}
+  .demo-pane #dchild svg{width:100%; height:100%; aspect-ratio:auto}
+  .demo-pane .text p{font-size:1rem}
+  .demo-pane .controls{padding:10px 14px}
+  @media (max-width:720px){
+    .demo-wrap{grid-template-columns:1fr; grid-template-rows:1fr 1fr}
+  }
+</style>
+
+<div id="app"></div>
+
+<script>
+/* ───────────────── Illustrationen ───────────────── */
+const DEFS = `<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151D45"/><stop offset="1" stop-color="#453C6F"/></linearGradient>
+<linearGradient id="bath" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2450"/><stop offset="1" stop-color="#453256"/></linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E5470"/><stop offset="1" stop-color="#0B2537"/></linearGradient>
+<linearGradient id="earth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4B3626"/><stop offset="1" stop-color="#241910"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#F7D98A" stop-opacity=".9"/><stop offset="1" stop-color="#F7D98A" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowg"><stop offset="0" stop-color="#9FE8B8" stop-opacity=".85"/><stop offset="1" stop-color="#9FE8B8" stop-opacity="0"/></radialGradient>
+</defs>`;
+
+const STAR_FIELD = [[26,34,1.7],[68,20,1.1],[104,46,1.4],[150,26,1],[196,40,1.6],[238,22,1.2],
+  [286,52,1.3],[330,30,1.7],[372,48,1.1],[58,62,1],[128,70,1.2],[212,66,1],[352,72,1.3],[16,88,1.1]]
+  .map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#FFF3CC" opacity="0.85"/>`).join('');
+
+const hills = (a='#2A2F57',b='#1D2340')=>
+  `<path d="M0 182 q70 -34 148 -12 t130 -22 q70 -12 122 14 V250 H0Z" fill="${a}"/>
+   <path d="M0 212 q110 -28 196 -4 t204 -12 V250 H0Z" fill="${b}"/>`;
+
+const tree = (x,y,s=1,c='#20264A')=>
+  `<g transform="translate(${x} ${y}) scale(${s})">
+     <rect x="-4" y="-18" width="8" height="22" rx="3" fill="#2C2118"/>
+     <ellipse cx="0" cy="-32" rx="26" ry="22" fill="${c}"/>
+     <ellipse cx="-14" cy="-22" rx="16" ry="13" fill="${c}"/>
+     <ellipse cx="15" cy="-24" rx="15" ry="12" fill="${c}"/>
+   </g>`;
+
+const moon = (x,y,r,hat)=>
+  `<circle cx="${x}" cy="${y}" r="${r*2.1}" fill="url(#glow)"/>
+   <circle cx="${x}" cy="${y}" r="${r}" fill="#F7E7B0"/>
+   <circle cx="${x-r*0.3}" cy="${y-r*0.22}" r="${r*0.15}" fill="#E4CE93"/>
+   <circle cx="${x+r*0.28}" cy="${y+r*0.3}" r="${r*0.11}" fill="#E4CE93"/>
+   <circle cx="${x-r*0.34}" cy="${y+r*0.18}" r="3" fill="#3A2F1A"/>
+   <circle cx="${x+r*0.1}" cy="${y+r*0.14}" r="3" fill="#3A2F1A"/>
+   <path d="M${x-r*0.3} ${y+r*0.46} q${r*0.3} ${r*0.26} ${r*0.56} 0" stroke="#3A2F1A" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+   ${hat?`<g transform="translate(${x} ${y-r})">
+      <path d="M-20 2 q4 -30 40 -4 z" fill="#5B4585"/>
+      <rect x="-30" y="0" width="70" height="7" rx="3.5" fill="#6E549E"/>
+      <circle cx="26" cy="-13" r="5" fill="#F2B24C"/></g>`:''}`;
+
+const badger = (x,y,s=1,asleep=false)=>
+  `<g transform="translate(${x} ${y}) scale(${s})">
+     <ellipse cx="0" cy="6" rx="30" ry="20" fill="#6E6F80"/>
+     <ellipse cx="-24" cy="-12" rx="17" ry="16" fill="#EFE9DC"/>
+     <path d="M-38 -24 q6 -8 12 0 q-2 10 -6 12 z" fill="#3A3A46"/>
+     <path d="M-16 -24 q-6 -8 -12 0 q2 10 6 12 z" fill="#3A3A46"/>
+     ${asleep
+       ? `<path d="M-32 -12 q4 4 8 0" stroke="#3A3A46" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <path d="M-20 -12 q4 4 8 0" stroke="#3A3A46" stroke-width="2" fill="none" stroke-linecap="round"/>`
+       : `<circle cx="-28" cy="-13" r="2.6" fill="#22222C"/><circle cx="-16" cy="-13" r="2.6" fill="#22222C"/>`}
+     <circle cx="-38" cy="-6" r="3.4" fill="#22222C"/>
+     <ellipse cx="18" cy="12" rx="10" ry="7" fill="#5C5D6E"/>
+   </g>`;
+
+const hedgehog = (x,y,s=1,lantern=false)=>
+  `<g transform="translate(${x} ${y}) scale(${s})">
+     <path d="M-24 8 q2 -22 24 -22 q22 0 24 22 z" fill="#5A4433"/>
+     <path d="M-20 6 l-5 -12 M-10 -4 l-4 -14 M2 -8 l0 -15 M14 -4 l5 -13 M22 6 l7 -11"
+       stroke="#3B2C20" stroke-width="3" stroke-linecap="round"/>
+     <ellipse cx="26" cy="2" rx="11" ry="9" fill="#C9AE8B"/>
+     <circle cx="30" cy="0" r="2.2" fill="#22222C"/>
+     <circle cx="36" cy="3" r="2.4" fill="#4A3527"/>
+     ${lantern?`<circle cx="-30" cy="-4" r="16" fill="url(#glow)"/>
+       <rect x="-35" y="-12" width="11" height="13" rx="2" fill="#F2B24C"/>
+       <rect x="-36" y="-15" width="13" height="3" rx="1.5" fill="#8A6C3A"/>`:''}
+   </g>`;
+
+const fish = (x,y,s,c)=>
+  `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="0" cy="0" rx="14" ry="9" fill="${c}"/>
+   <path d="M13 0 l12 -8 v16 z" fill="${c}"/><circle cx="-6" cy="-2" r="2" fill="#0B2537"/></g>`;
+
+const svg = inner => `<svg viewBox="0 0 400 250" role="img" preserveAspectRatio="xMidYMid slice">${DEFS}${inner}</svg>`;
+
+/* ───────────────── Bücher ───────────────── */
+const BOOKS = [
+{
+  id:'mond', title:'Der Mond hat seinen Hut verloren', tag:'5 Seiten · ab 4 Jahren',
+  pages:[
+    { art:svg(`<rect width="400" height="250" fill="url(#sky)"/>${STAR_FIELD}${hills()}${moon(300,78,36,true)}
+        <g opacity=".7">${tree(60,200,1)}</g>`),
+      text:'Jeden Abend setzte der Mond seinen violetten Hut auf. Er fand, dass er damit besonders festlich aussah. Und wenn er über die schlafenden Häuser stieg, nickte er jedem Schornstein einmal zu.',
+      ask:'Zeig mal: Wo ist der Hut vom Mond?' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sky)"/>${STAR_FIELD}${hills()}${moon(280,90,34,false)}
+        <g transform="translate(130 70) rotate(-18)"><path d="M-20 2 q4 -30 40 -4 z" fill="#5B4585"/>
+        <rect x="-30" y="0" width="70" height="7" rx="3.5" fill="#6E549E"/><circle cx="26" cy="-13" r="5" fill="#F2B24C"/></g>
+        <path d="M40 120 q40 -18 80 -4" stroke="#8B93C4" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".7"/>
+        <path d="M30 140 q50 -14 96 2" stroke="#8B93C4" stroke-width="2" fill="none" stroke-linecap="round" opacity=".5"/>`),
+      text:'Doch in dieser Nacht kam ein frecher Wind. Er pustete einmal kräftig — und schwupp, der Hut flog davon! "Halt!", rief der Mond. Aber der Wind hörte nicht zu.',
+      ask:'Puste mal wie der Wind!' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sky)"/>${STAR_FIELD}${hills('#242A50','#191F3A')}
+        <rect x="150" y="150" width="14" height="100" fill="#2C2118"/>
+        <path d="M60 150 h240" stroke="#2C2118" stroke-width="9" stroke-linecap="round"/>
+        <g transform="translate(200 132)"><ellipse cx="0" cy="0" rx="20" ry="24" fill="#6B4E32"/>
+          <circle cx="-7" cy="-7" r="7" fill="#F7E7B0"/><circle cx="8" cy="-7" r="7" fill="#F7E7B0"/>
+          <circle cx="-7" cy="-7" r="3.2" fill="#22222C"/><circle cx="8" cy="-7" r="3.2" fill="#22222C"/>
+          <path d="M0 -1 l-5 6 h10 z" fill="#F2B24C"/>
+          <path d="M-18 -18 l-4 -12 l12 6 z M18 -18 l4 -12 l-12 6 z" fill="#6B4E32"/></g>
+        <g transform="translate(90 92) rotate(24)"><path d="M-14 2 q3 -21 28 -3 z" fill="#5B4585"/>
+          <rect x="-21" y="0" width="49" height="5" rx="2.5" fill="#6E549E"/></g>`),
+      text:'Die Eule Fridolin saß auf ihrem Ast und schaute nach oben. Etwas Lilanes segelte durch die Nacht, direkt über ihren Kopf hinweg. "Uhu?", fragte Fridolin. "Was war denn das?"',
+      ask:'Wie macht die Eule? Mach mal nach!' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sky)"/>${STAR_FIELD}
+        <path d="M0 140 q60 -20 130 -6 t150 -10 q70 -6 120 10 V250 H0Z" fill="#232A4D"/>
+        <ellipse cx="200" cy="200" rx="185" ry="48" fill="#1B3B57"/>
+        <ellipse cx="200" cy="196" rx="170" ry="40" fill="#24506F" opacity=".8"/>
+        <g transform="translate(196 186)"><path d="M-34 -4 q34 26 68 0 q-6 16 -34 16 q-28 0 -34 -16 z" fill="#5B4585"/>
+          <ellipse cx="0" cy="-4" rx="34" ry="8" fill="#6E549E"/>
+          <g transform="translate(2 -18)"><ellipse cx="0" cy="0" rx="12" ry="9" fill="#B9AFA0"/>
+            <circle cx="-9" cy="-5" r="5" fill="#B9AFA0"/><circle cx="7" cy="-8" r="5" fill="#B9AFA0"/>
+            <circle cx="-3" cy="-3" r="2" fill="#22222C"/><circle cx="6" cy="-3" r="2" fill="#22222C"/></g></g>
+        ${moon(330,60,24,false)}`),
+      text:'Der Hut landete im Teich. Und wer saß kurz darauf darin? Die kleine Maus Trude. Sie ruderte mit den Pfoten und rief: "So ein schönes Boot hatte ich noch nie!"',
+      ask:'Was könnte man noch als Boot benutzen?' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sky)"/>${STAR_FIELD}${hills()}${moon(292,74,36,true)}
+        <g transform="translate(120 196)"><ellipse cx="0" cy="0" rx="14" ry="11" fill="#B9AFA0"/>
+          <circle cx="-10" cy="-8" r="6" fill="#B9AFA0"/><circle cx="9" cy="-11" r="6" fill="#B9AFA0"/>
+          <circle cx="-3" cy="-5" r="2.2" fill="#22222C"/><circle cx="7" cy="-6" r="2.2" fill="#22222C"/>
+          <path d="M6 -16 q10 -12 18 -6" stroke="#B9AFA0" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+        <g transform="translate(180 186) scale(.7)"><ellipse cx="0" cy="0" rx="20" ry="24" fill="#6B4E32"/>
+          <circle cx="-7" cy="-7" r="7" fill="#F7E7B0"/><circle cx="8" cy="-7" r="7" fill="#F7E7B0"/>
+          <circle cx="-7" cy="-7" r="3.2" fill="#22222C"/><circle cx="8" cy="-7" r="3.2" fill="#22222C"/>
+          <path d="M0 -1 l-5 6 h10 z" fill="#F2B24C"/></g>`),
+      text:'Am Morgen brachten Trude und Fridolin den Hut zurück. Der Mond setzte ihn auf und lächelte. "Behaltet ihn heute Nacht", sagte er. "Aber morgen will ich ihn wiederhaben." Und so machten sie es. Jede Nacht.',
+      ask:'Gute Nacht sagen: Wem winkt der Mond?' }
+  ]
+},
+{
+  id:'uboot', title:'Pauline und das U-Boot in der Badewanne', tag:'5 Seiten · ab 4 Jahren',
+  pages:[
+    { art:svg(`<rect width="400" height="250" fill="url(#bath)"/>
+        <rect x="40" y="130" width="320" height="90" rx="30" fill="#EDE6DA"/>
+        <rect x="52" y="146" width="296" height="62" rx="22" fill="#5FA8C4"/>
+        <path d="M52 156 q26 -10 52 0 t52 0 t52 0 t52 0 t40 0" stroke="#9AD3E6" stroke-width="4" fill="none"/>
+        <circle cx="120" cy="166" r="9" fill="#FFF" opacity=".5"/><circle cx="270" cy="176" r="6" fill="#FFF" opacity=".45"/>
+        <g transform="translate(150 118)"><circle cx="0" cy="0" r="20" fill="#F0C9A0"/>
+          <path d="M-21 -4 q3 -22 21 -22 q18 0 21 22 q-8 -12 -21 -12 q-13 0 -21 12z" fill="#7B4A2E"/>
+          <circle cx="-7" cy="1" r="2.6" fill="#22222C"/><circle cx="7" cy="1" r="2.6" fill="#22222C"/>
+          <path d="M-5 10 q5 5 10 0" stroke="#B5705A" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>
+        <g transform="translate(258 168)"><ellipse cx="0" cy="0" rx="40" ry="16" fill="#E8836B"/>
+          <rect x="-10" y="-26" width="20" height="14" rx="5" fill="#C96A55"/>
+          <circle cx="18" cy="-2" r="7" fill="#F7E7B0"/><circle cx="-8" cy="-2" r="5" fill="#F7E7B0"/>
+          <rect x="-2" y="-34" width="4" height="10" rx="2" fill="#C96A55"/></g>
+        <rect x="30" y="220" width="340" height="30" fill="#3A2F52"/>`),
+      text:'Pauline nahm jeden Abend ein Bad. Und jeden Abend nahm sie ihr rotes U-Boot mit. "Tauchfahrt!", rief sie und drückte es unter Wasser. Da passierte etwas Merkwürdiges: Die Wanne wurde tief. Sehr, sehr tief.',
+      ask:'Was nimmst du mit in die Badewanne?' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sea)"/>
+        <circle cx="70" cy="40" r="7" fill="#FFF" opacity=".18"/><circle cx="96" cy="22" r="4" fill="#FFF" opacity=".15"/>
+        <g transform="translate(180 130)"><ellipse cx="0" cy="0" rx="62" ry="26" fill="#E8836B"/>
+          <rect x="-14" y="-42" width="28" height="22" rx="7" fill="#C96A55"/>
+          <rect x="-3" y="-56" width="6" height="16" rx="3" fill="#C96A55"/>
+          <circle cx="24" cy="-2" r="11" fill="#F7E7B0"/><circle cx="-8" cy="-2" r="8" fill="#F7E7B0"/>
+          <circle cx="24" cy="-2" r="11" fill="none" stroke="#C96A55" stroke-width="3"/>
+          <g transform="translate(24 -2) scale(.5)"><circle cx="0" cy="0" r="14" fill="#F0C9A0"/>
+            <path d="M-15 -3 q2 -16 15 -16 q13 0 15 16 q-6 -9 -15 -9 q-9 0 -15 9z" fill="#7B4A2E"/>
+            <circle cx="-5" cy="1" r="2" fill="#22222C"/><circle cx="5" cy="1" r="2" fill="#22222C"/></g>
+          <path d="M-62 0 l-18 -14 v28 z" fill="#C96A55"/></g>
+        ${fish(60,190,1,'#F2B24C')}${fish(320,80,.8,'#79C6A4')}${fish(340,196,1.1,'#9AD3E6')}
+        <path d="M20 250 q10 -40 4 -66" stroke="#1B6B52" stroke-width="7" fill="none" stroke-linecap="round"/>
+        <path d="M46 250 q-8 -30 2 -52" stroke="#1B6B52" stroke-width="6" fill="none" stroke-linecap="round"/>`),
+      text:'Das U-Boot tauchte tiefer und tiefer. Durch das runde Fenster sah Pauline gelbe Fische, grüne Fische und einen Fisch, der aussah wie ein Pfannkuchen. Sie winkte. Und die Fische winkten zurück — mit den Flossen.',
+      ask:'Zähl mal die Fische. Wie viele siehst du?' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sea)"/>
+        <circle cx="140" cy="120" r="80" fill="url(#glow)" opacity=".55"/>
+        <g transform="translate(140 118)"><ellipse cx="0" cy="-10" rx="38" ry="34" fill="#A971C4"/>
+          <circle cx="-13" cy="-14" r="8" fill="#FFF"/><circle cx="14" cy="-14" r="8" fill="#FFF"/>
+          <circle cx="-11" cy="-13" r="3.6" fill="#22222C"/><circle cx="16" cy="-13" r="3.6" fill="#22222C"/>
+          <path d="M-8 4 q8 7 16 0" stroke="#6B3E82" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+          <path d="M-32 18 q-8 28 -22 34 M-16 24 q-6 26 -16 34 M0 26 q0 26 2 36 M16 24 q6 26 14 32 M32 18 q10 24 22 30"
+            stroke="#A971C4" stroke-width="9" fill="none" stroke-linecap="round"/>
+          <g transform="translate(54 48)"><rect x="-7" y="-9" width="14" height="16" rx="3" fill="#F2B24C"/>
+            <rect x="-9" y="-13" width="18" height="4" rx="2" fill="#8A6C3A"/></g></g>
+        <g transform="translate(300 160)"><ellipse cx="0" cy="0" rx="46" ry="20" fill="#E8836B"/>
+          <rect x="-10" y="-30" width="20" height="16" rx="5" fill="#C96A55"/><circle cx="18" cy="-2" r="8" fill="#F7E7B0"/></g>
+        ${fish(60,60,.7,'#79C6A4')}`),
+      text:'Plötzlich leuchtete es. Ein Tintenfisch mit acht Armen hielt eine kleine Laterne. "Ich bin Oktav", sagte er, "und ich zeige jedem den Weg, der sich verfahren hat." Pauline sagte: "Ich habe mich gar nicht verfahren. Ich bin in der Badewanne."',
+      ask:'Wie viele Arme hat Oktav? Zähl mit!' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sea)"/>
+        <path d="M0 250 q60 -40 120 -20 t140 -24 q80 -10 140 24 V250Z" fill="#0A2030"/>
+        <g transform="translate(180 172)"><path d="M-46 30 q0 -48 46 -48 q46 0 46 48 z" fill="#E9B8C9"/>
+          <path d="M-30 30 q4 -34 30 -34 M0 -4 q0 20 0 34 M30 30 q-4 -34 -30 -34" stroke="#D096AC" stroke-width="3" fill="none"/>
+          <circle cx="0" cy="12" r="11" fill="#FFF8E8"/><circle cx="-3" cy="9" r="4" fill="#FFF"/></g>
+        <g transform="translate(320 110)"><path d="M0 0 q-16 -12 -6 -28 q10 -16 24 -6 q-10 2 -12 12 q-2 12 8 16 q-6 18 -14 6z" fill="#F2B24C"/>
+          <circle cx="8" cy="-28" r="2.4" fill="#22222C"/>
+          <path d="M-2 4 q10 8 2 16 q-8 6 -10 -2" fill="#F2B24C"/></g>
+        ${fish(70,90,.9,'#9AD3E6')}
+        <circle cx="120" cy="60" r="5" fill="#FFF" opacity=".2"/><circle cx="136" cy="44" r="3" fill="#FFF" opacity=".18"/>`),
+      text:'Oktav führte sie zu einer Muschel, so groß wie ein Sessel. Darin lag eine Perle, die schimmerte wie der Mond. "Die darfst du anschauen", sagte Oktav, "aber nicht mitnehmen. Sie gehört dem Meer." Pauline nickte. Anschauen war auch schön.',
+      ask:'Was leuchtet hier alles? Zeig drauf.' },
+    { art:svg(`<rect width="400" height="250" fill="url(#bath)"/>
+        <rect x="40" y="140" width="320" height="80" rx="28" fill="#EDE6DA"/>
+        <rect x="52" y="154" width="296" height="52" rx="20" fill="#3C5F70" opacity=".6"/>
+        <g transform="translate(180 112)"><rect x="-48" y="-16" width="96" height="96" rx="16" fill="#F2B24C"/>
+          <circle cx="0" cy="8" r="24" fill="#F0C9A0"/>
+          <path d="M-25 4 q3 -26 25 -26 q22 0 25 26 q-10 -14 -25 -14 q-15 0 -25 14z" fill="#7B4A2E"/>
+          <path d="M-9 6 q4 4 8 0 M2 6 q4 4 8 0" stroke="#22222C" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+          <path d="M-6 20 q6 5 12 0" stroke="#B5705A" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>
+        <g transform="translate(330 196) scale(.6)"><ellipse cx="0" cy="0" rx="40" ry="16" fill="#E8836B"/>
+          <rect x="-10" y="-26" width="20" height="14" rx="5" fill="#C96A55"/><circle cx="18" cy="-2" r="7" fill="#F7E7B0"/></g>
+        <rect x="30" y="220" width="340" height="30" fill="#3A2F52"/>
+        ${moon(56,52,18,false)}`),
+      text:'Dann rief Mama: "Pauline, das Wasser wird kalt!" Und die Wanne war wieder eine Wanne. Pauline wickelte sich ins Handtuch und stellte das U-Boot aufs Regal. "Bis morgen, Oktav", flüsterte sie. Das U-Boot blinkte kurz. Ganz kurz.',
+      ask:'Was sagen wir zum Abschied?' }
+  ]
+},
+{
+  id:'dachs', title:'Der Dachs, der nicht einschlafen konnte', tag:'5 Seiten · ab 4 Jahren',
+  pages:[
+    { art:svg(`<rect width="400" height="250" fill="#0E1226"/>${STAR_FIELD}
+        <path d="M0 80 q60 -24 130 -8 t150 -12 q70 -8 120 14 V250 H0Z" fill="url(#earth)"/>
+        <ellipse cx="200" cy="178" rx="128" ry="62" fill="#120C08"/>
+        <ellipse cx="200" cy="178" rx="120" ry="55" fill="#2E2116"/>
+        <rect x="128" y="176" width="146" height="34" rx="10" fill="#7E5C3C"/>
+        <rect x="128" y="168" width="146" height="14" rx="6" fill="#F0E4CE"/>
+        ${badger(196,164,1.05,false)}
+        <circle cx="300" cy="150" r="14" fill="url(#glow)"/><circle cx="300" cy="150" r="5" fill="#F2B24C"/>`),
+      text:'Der Dachs Bodo lag in seinem Bett tief unter der Erde. Er hatte die Decke bis zur Nase gezogen. Er hatte die Augen zugemacht. Er hatte sogar bis dreiundzwanzig gezählt. Aber schlafen? Schlafen ging einfach nicht.',
+      ask:'Zähl mal mit bis zehn — vielleicht hilft es.' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sky)"/>${STAR_FIELD}
+        ${hills('#1F2545','#161B33')}
+        ${tree(50,220,1.2)}${tree(330,226,1.4)}${tree(120,212,.8)}
+        ${moon(300,56,22,false)}
+        ${badger(180,204,.95,false)}`),
+      text:'Also stieg Bodo hinaus in die Nacht. Der Wald roch nach nassem Moos. Über ihm standen so viele Sterne, dass man sie unmöglich alle zählen konnte. "Vielleicht", dachte Bodo, "ist die Nacht gar nicht zum Schlafen da."',
+      ask:'Wie riecht es draußen bei euch am Abend?' },
+    { art:svg(`<rect width="400" height="250" fill="url(#sky)"/>${STAR_FIELD}
+        ${hills('#1F2545','#161B33')}${tree(360,224,1.2)}
+        <circle cx="126" cy="196" r="52" fill="url(#glow)" opacity=".7"/>
+        ${hedgehog(150,200,1.25,true)}
+        ${badger(286,206,.9,false)}`),
+      text:'Am Brombeerbusch traf er den Igel Hans. Hans hatte eine Laterne dabei und sagte kein einziges Wort zur Begrüßung. Er hielt nur die Laterne hoch und nickte nach vorn. Das hieß: Komm mit.',
+      ask:'Frag mal: Wohin gehen die beiden wohl?' },
+    { art:svg(`<rect width="400" height="250" fill="#101635"/>
+        ${STAR_FIELD}${hills('#1A2040','#12172F')}
+        ${tree(36,230,1.3)}${tree(370,236,1.5)}
+        ${[[120,120],[170,96],[214,132],[258,104],[150,160],[236,168],[190,74],[276,148]]
+          .map(([x,y])=>`<circle cx="${x}" cy="${y}" r="18" fill="url(#glowg)"/><circle cx="${x}" cy="${y}" r="3.4" fill="#C6F5D6"/>`).join('')}
+        ${badger(120,214,.85,false)}${hedgehog(256,212,1,false)}`),
+      text:'Hinter den Bäumen lag eine Lichtung. Und über der Lichtung tanzten hunderte Glühwürmchen, auf und ab, hin und her, wie ein langsamer Regen, der nach oben fällt. Bodo setzte sich ins Gras und schaute. Er sagte nichts. Hans auch nicht.',
+      ask:'Mach die Augen zu. Was hörst du?' },
+    { art:svg(`<rect width="400" height="250" fill="#0E1226"/>${STAR_FIELD}
+        <path d="M0 80 q60 -24 130 -8 t150 -12 q70 -8 120 14 V250 H0Z" fill="url(#earth)"/>
+        <ellipse cx="200" cy="178" rx="128" ry="62" fill="#120C08"/>
+        <ellipse cx="200" cy="178" rx="120" ry="55" fill="#2E2116"/>
+        <rect x="128" y="176" width="146" height="34" rx="10" fill="#7E5C3C"/>
+        ${badger(190,166,1.05,true)}
+        <rect x="126" y="170" width="140" height="16" rx="8" fill="#B8577E"/>
+        ${hedgehog(292,190,.75,true)}
+        <text x="232" y="128" font-family="Fraunces,serif" font-size="18" fill="#9AA3BE">z</text>
+        <text x="246" y="112" font-family="Fraunces,serif" font-size="24" fill="#9AA3BE">z</text>`),
+      text:'Irgendwann wurden Bodos Augen von ganz allein schwer. Hans brachte ihn nach Hause, zog ihm die Decke bis zur Nase und stellte die Laterne vor die Tür. Und Bodo schlief. Bis die Sonne kam.',
+      ask:'Und jetzt sind wir auch fast fertig. Gute Nacht!' }
+  ]
+}
+];
+
+/* ───────────────── Zustand ───────────────── */
+const st = { view:'home', bookId:null, page:0, live:false, demoPage:0, demoBook:null };
+let db=null, room=null, liveDoc=null, unsub=null;
+const app = document.getElementById('app');
+const book = id => BOOKS.find(b=>b.id===id);
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ───────────────── Startseite ───────────────── */
+function renderHome(){
+  app.innerHTML = `
+  <div class="home">
+    <header class="brand">
+      <span class="kicker">Prototyp · Gemeinsam vorlesen</span>
+      <h1>Ein Buch, zwei Bildschirme</h1>
+      <p>Du liest vor, dein Kind sieht dieselbe Seite — auf dem Gerät nebenan oder hundert Kilometer weiter.
+         Den Ton macht ihr per Telefon oder Videoanruf, wie ihr wollt.</p>
+    </header>
+
+    <section class="shelf">
+      <h2>1. Buch aussuchen</h2>
+      <div class="covers">
+        ${BOOKS.map(b=>`
+          <button class="cover" data-book="${b.id}" aria-pressed="${st.bookId===b.id}">
+            ${b.pages[0].art}
+            <span class="meta"><strong>${esc(b.title)}</strong><span>${esc(b.tag)}</span></span>
+          </button>`).join('')}
+      </div>
+    </section>
+
+    <section class="roles">
+      <h2>2. Wer bist du?</h2>
+      <div class="role-grid">
+        <button class="role read" data-go="reader"><span class="dot">◐</span>
+          <span><b>Ich lese vor</b><small>Du siehst Text und blätterst. Alle anderen folgen automatisch.</small></span></button>
+        <button class="role listen" data-go="child"><span class="dot">✦</span>
+          <span><b>Ich höre zu</b><small>Nur das Bild, bildschirmfüllend. Keine Knöpfe zum Verdrücken.</small></span></button>
+        <button class="role demo" data-go="demo"><span class="dot">⧉</span>
+          <span><b>Beide Seiten zeigen</b><small>Zum Ausprobieren auf einem Gerät: links vorlesen, rechts mitschauen.</small></span></button>
+      </div>
+    </section>
+
+    <p class="note">Prototyp mit drei eigens geschriebenen Geschichten. Das Blättern wird zwischen den Geräten
+      synchronisiert, sobald beide diese Seite geöffnet haben — <code>Beide Seiten zeigen</code> geht auch ohne zweites Gerät.</p>
+  </div>`;
+
+  app.querySelectorAll('[data-book]').forEach(el=>el.onclick=()=>{ st.bookId=el.dataset.book; render(); });
+  app.querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{
+    if(!st.bookId) st.bookId = BOOKS[0].id;
+    st.page = 0;
+    st.view = el.dataset.go;
+    if(st.view==='demo'){ st.demoBook=st.bookId; st.demoPage=0; }
+    if(st.view==='reader') pushState();
+    render();
+  });
+}
+
+/* ───────────────── Vorleser ───────────────── */
+function renderReader(){
+  const b = book(st.bookId), p = b.pages[st.page];
+  app.innerHTML = `
+  <div class="stage">
+    <div class="bar">
+      <span class="title">${esc(b.title)}</span>
+      <span class="pill ${st.live?'live':''}" id="conn"><i class="led"></i>${st.live?'Live':'Dieses Gerät'}</span>
+      <button class="exit" data-exit>Beenden</button>
+    </div>
+    <div class="reader">
+      <div class="art tappable" id="art" title="Tippen, um deinem Kind etwas zu zeigen">${p.art}</div>
+      <div class="text">
+        <p>${esc(p.text)}</p>
+        <div class="ask"><span><b>Mitmachen</b>${esc(p.ask)}</span></div>
+      </div>
+      <div class="controls">
+        <button class="turn" data-turn="-1" ${st.page===0?'disabled':''}>← Zurück</button>
+        <span class="counter">${st.page+1} / ${b.pages.length}</span>
+        <button class="turn next" data-turn="1" ${st.page===b.pages.length-1?'disabled':''}>Weiter →</button>
+      </div>
+    </div>
+  </div>`;
+  app.querySelector('[data-exit]').onclick = ()=>{ st.view='home'; render(); };
+  app.querySelectorAll('[data-turn]').forEach(el=>el.onclick=()=>turn(+el.dataset.turn));
+  const art = app.querySelector('#art');
+  art.onclick = ev => {
+    const r = art.getBoundingClientRect();
+    const x = (ev.clientX-r.left)/r.width, y = (ev.clientY-r.top)/r.height;
+    showSpot(art,x,y);
+    room && room.emit('zeigen',{x,y}).catch(()=>{});
+  };
+  document.onkeydown = ev => {
+    if(ev.key==='ArrowRight'||ev.key===' ') { ev.preventDefault(); turn(1); }
+    if(ev.key==='ArrowLeft') turn(-1);
+  };
+}
+
+function turn(d){
+  const b = book(st.bookId);
+  const next = Math.min(b.pages.length-1, Math.max(0, st.page+d));
+  if(next===st.page) return;
+  st.page = next;
+  pushState();
+  render();
+}
+
+/* ───────────────── Kind ───────────────── */
+function renderChild(){
+  const b = book(st.bookId), p = b.pages[st.page];
+  app.innerHTML = `
+  <div class="child" id="child">
+    <div class="bar">
+      <span class="title">${esc(b.title)}</span>
+      <span class="pill ${st.live?'live':''}"><i class="led"></i>${st.live?'Papa liest':'Warten'}</span>
+      <button class="exit" data-exit>Beenden</button>
+    </div>
+    <div class="art" id="art">${p.art}</div>
+    <div class="dots">${b.pages.map((_,i)=>`<i class="${i===st.page?'on':''}"></i>`).join('')}</div>
+  </div>`;
+  app.querySelector('[data-exit]').onclick = ()=>{ st.view='home'; render(); };
+  const child = app.querySelector('#child');
+  child.onclick = ev => {
+    if(ev.target.closest('.exit')) return;
+    const h = document.createElement('div');
+    h.className='heart'; h.textContent='♥';
+    h.style.left = ev.clientX+'px'; h.style.top = ev.clientY+'px';
+    child.appendChild(h); setTimeout(()=>h.remove(),1500);
+    room && room.emit('winken',{}).catch(()=>{});
+  };
+  document.onkeydown = null;
+}
+
+function showSpot(host,x,y){
+  const s = document.createElement('div');
+  s.className='spot';
+  s.style.left = (x*100)+'%'; s.style.top = (y*100)+'%';
+  host.appendChild(s); setTimeout(()=>s.remove(),1700);
+}
+
+/* ───────────────── Demo: beide Seiten ───────────────── */
+function renderDemo(){
+  const b = book(st.demoBook), p = b.pages[st.demoPage];
+  app.innerHTML = `
+  <div class="stage">
+    <div class="bar">
+      <span class="title">${esc(b.title)}</span>
+      <span class="pill">Demo auf einem Gerät</span>
+      <button class="exit" data-exit>Beenden</button>
+    </div>
+    <div class="demo-wrap">
+      <div class="demo-pane">
+        <span class="demo-label">Dein Bildschirm</span>
+        <div class="art tappable" id="dart">${p.art}</div>
+        <div class="text">
+          <p>${esc(p.text)}</p>
+          <div class="ask"><span><b>Mitmachen</b>${esc(p.ask)}</span></div>
+        </div>
+        <div class="controls">
+          <button class="turn" data-dturn="-1" ${st.demoPage===0?'disabled':''}>←</button>
+          <span class="counter">${st.demoPage+1} / ${b.pages.length}</span>
+          <button class="turn next" data-dturn="1" ${st.demoPage===b.pages.length-1?'disabled':''}>Weiter →</button>
+        </div>
+      </div>
+      <div class="demo-pane">
+        <span class="demo-label">Bildschirm deiner Tochter</span>
+        <div class="art" id="dchild" style="flex:1; display:grid; place-items:center">${p.art}</div>
+        <div class="dots">${b.pages.map((_,i)=>`<i class="${i===st.demoPage?'on':''}"></i>`).join('')}</div>
+      </div>
+    </div>
+  </div>`;
+  app.querySelector('[data-exit]').onclick = ()=>{ st.view='home'; render(); };
+  app.querySelectorAll('[data-dturn]').forEach(el=>el.onclick=()=>{
+    const n = Math.min(b.pages.length-1, Math.max(0, st.demoPage + (+el.dataset.dturn)));
+    if(n!==st.demoPage){ st.demoPage=n; render(); }
+  });
+  const dart = app.querySelector('#dart'), dchild = app.querySelector('#dchild');
+  dart.onclick = ev => {
+    const r = dart.getBoundingClientRect();
+    const x=(ev.clientX-r.left)/r.width, y=(ev.clientY-r.top)/r.height;
+    showSpot(dart,x,y); dchild.style.position='relative'; showSpot(dchild,x,y);
+  };
+  document.onkeydown = null;
+}
+
+function render(){
+  if(st.view==='home') return renderHome();
+  if(st.view==='reader') return renderReader();
+  if(st.view==='child') return renderChild();
+  if(st.view==='demo') return renderDemo();
+}
+
+/* ───────────────── Synchronisation ───────────────── */
+function pushState(){
+  if(!liveDoc) return;
+  liveDoc.set({ bookId: st.bookId, page: st.page, ts: Date.now() }).catch(()=>{});
+}
+
+async function connect(){
+  const use = n => window.claude && window.claude.use ? window.claude.use(n).catch(()=>null) : Promise.resolve(null);
+  db = await use('db');
+  room = await use('room');
+
+  if(db){
+    liveDoc = db.doc('live/seite');
+    unsub = liveDoc.onSnapshot(snap=>{
+      st.live = true;
+      const d = snap.exists ? snap.data() : null;
+      if(!d) { if(st.view==='reader') updateConn(); return; }
+      if(st.view==='child'){
+        const changed = d.bookId!==st.bookId || d.page!==st.page;
+        st.bookId = d.bookId || st.bookId;
+        st.page = typeof d.page==='number' ? d.page : st.page;
+        if(changed) render(); else updateConn();
+      } else if(st.view==='reader'){
+        updateConn();
+      }
+    }, ()=>{ st.live=false; updateConn(); });
+  }
+
+  if(room){
+    room.on('zeigen', msg=>{
+      if(msg.isMe && msg.sameTab) return;
+      if(st.view!=='child') return;
+      const host = app.querySelector('#art');
+      const d = msg.data||{};
+      if(host && typeof d.x==='number' && typeof d.y==='number'){
+        host.style.position='relative'; showSpot(host, d.x, d.y);
+      }
+    }, ()=>{});
+    room.on('winken', msg=>{
+      if(msg.isMe && msg.sameTab) return;
+      if(st.view!=='reader') return;
+      const h = document.createElement('div');
+      h.className='heart'; h.style.left='50%'; h.style.top='60%'; h.textContent='♥';
+      app.querySelector('.stage').appendChild(h); setTimeout(()=>h.remove(),1500);
+    }, ()=>{});
+  }
+}
+
+function updateConn(){
+  const el = app.querySelector('#conn');
+  if(el){ el.classList.toggle('live', st.live); el.innerHTML = `<i class="led"></i>${st.live?'Live':'Dieses Gerät'}`; }
+}
+
+render();
+connect();
+</script>

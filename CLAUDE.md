@@ -1,0 +1,76 @@
+# read2me — Projektregeln
+
+## Was das ist
+
+read2me ist eine Web-App zum gemeinsamen Vorlesen über Distanz. Ein Elternteil öffnet ein
+selbst fotografiertes Bilderbuch, schickt einen Link, und auf dem anderen Gerät
+erscheint dieselbe Seite. Der Ton läuft über ein normales Telefonat, nicht über
+die App.
+
+Es ist ein Familienwerkzeug, kein Produkt. Kein Katalog, kein Abo, keine
+Verlagsanbindung, keine öffentliche Bibliothek.
+
+Die erste Instanz läuft unter `https://vorlesen.example.org`. Diese Adresse
+gehört in die Betriebskonfiguration (`.env`), niemals fest in den Code.
+
+## Stack
+
+- Backend: Python 3.12, FastAPI, SQLModel, Alembic, SQLite, Pillow
+- Frontend: TypeScript, Vite, kein UI-Framework
+- Betrieb: Docker hinter einem vorhandenen Reverse Proxy (Traefik);
+  optional All-in-One mit Caddy (AP-10)
+
+## Unverhandelbare Regeln
+
+1. `docs/SPEC.md` ist verbindlich. Datenmodell, Nachrichten und Endpunkte werden
+   nicht erweitert, umbenannt oder "verbessert". Wenn die Spezifikation etwas
+   nicht abdeckt: abbrechen und fragen.
+2. Jede Abfrage, die Bücher, Seiten oder Bilder liefert, filtert nach
+   `owner_id`. Ohne Ausnahme.
+3. Fremder oder unberechtigter Zugriff antwortet mit 404, nie mit 403. Eine
+   403-Antwort verrät, dass die Ressource existiert.
+4. Keine Klartext-Token in Logs. Keine Dateinamen von Nutzerbildern in Logs.
+5. Keine neue Abhängigkeit ohne Rückfrage. Die Liste oben ist vollständig.
+6. Ein Arbeitspaket, ein Branch, ein Commit.
+7. Bei Unklarheit: abbrechen und fragen. Nichts annehmen, nichts erfinden.
+
+## Arbeitsweise
+
+Jedes Arbeitspaket liegt als eigene Datei in `docs/ap/`. Ein Paket enthält
+Ziel, Dateien, Spezifikation und Akzeptanzkriterien. Es wird genau das gebaut,
+was dort steht.
+
+Die Akzeptanzkriterien sind als Tests gemeint. Ein Paket gilt als fertig, wenn
+die Kriterien als automatisierte Tests laufen, nicht wenn der Code plausibel
+aussieht.
+
+Dateien, die ein Paket nicht nennt, bleiben unverändert. Kein Aufräumen in
+fremden Dateien, keine Umbenennungen nebenbei, keine Formatierungsläufe über
+das ganze Repo.
+
+## Befehle
+
+```
+# Backend
+cd backend && uv run uvicorn app.main:app --reload
+cd backend && uv run pytest
+cd backend && uv run ruff check . && uv run mypy app
+
+# Frontend
+cd frontend && npm run dev
+cd frontend && npm test && npm run lint
+
+# Ganzes System
+docker compose up --build
+```
+
+## Verzeichnisse
+
+```
+backend/app/        FastAPI-Anwendung
+backend/tests/      pytest
+frontend/src/       TypeScript
+docs/SPEC.md        verbindliche Spezifikation
+docs/ap/            Arbeitspakete
+data/               Laufzeitdaten, nicht im Git
+```
