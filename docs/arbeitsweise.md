@@ -59,6 +59,6 @@ billiger als eine Rettung.
 ## Reihenfolge
 
 AP-0 und AP-1 selbst prüfen — sie legen die Form fest, an der sich alle
-weiteren Pakete orientieren. Danach laufen AP-2 und AP-7 parallel zu AP-4 und
-AP-5, AP-8 sobald AP-2, AP-5 und AP-7 stehen. AP-6 zuletzt. AP-10 nur, wenn
+weiteren Pakete orientieren. Danach laufen AP-2 und AP-7 parallel zu AP-4,
+AP-5 sobald AP-2 steht, AP-8 sobald AP-2, AP-5 und AP-7 stehen. AP-6 zuletzt. AP-10 nur, wenn
 eine Instanz ohne eigenen Reverse Proxy gebraucht wird.

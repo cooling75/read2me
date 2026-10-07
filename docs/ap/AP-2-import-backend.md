@@ -27,6 +27,9 @@ Endpunkte `GET|POST /api/books`, `GET|DELETE /api/books/{book_id}`,
 `POST|PATCH /api/books/{book_id}/pages` und `PATCH /api/pages/{page_id}` genau
 nach `docs/SPEC.md`.
 
+Dazu die Bildauslieferung `GET /media/books/{book_id}/{index}_{width}.webp`
+für den Owner. Den Zugriff mit Sitzungstoken ergänzt AP-5.
+
 `auth.py` prüft den `OWNER_TOKEN` aus dem Header `Authorization: Bearer ...`
 oder einem gleichnamigen Cookie. Fehlt oder stimmt er nicht: 404 bei allen
 Ressourcen-Endpunkten.
@@ -51,6 +54,7 @@ Verzeichnis des Buchs.
 - [ ] Ein Upload auf ein fremdes Buch antwortet mit 404, nicht mit 403
 - [ ] Ein Bild über 15 MB wird mit 413 abgewiesen
 - [ ] Nach DELETE ist das Buchverzeichnis auf der Platte leer
+- [ ] `/media` liefert ein Bild nur mit gültigem Owner-Token, sonst 404
 
 ## Bei Unklarheit
 

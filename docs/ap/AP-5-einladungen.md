@@ -1,6 +1,6 @@
 # AP-5 — Einladungslinks
 
-**Modell:** stark · **Hängt ab von:** AP-1
+**Modell:** stark · **Hängt ab von:** AP-1, AP-2
 
 ## Ziel
 
@@ -12,12 +12,13 @@ Sitzungen anlegen und Einladungslinks erzeugen, die ohne Konto funktionieren und
 - `backend/app/api/sessions.py`
 - `backend/app/main.py`
 - `backend/app/config.py`
+- `backend/app/auth.py`
+- `backend/app/api/books.py`
 - `backend/tests/test_invites.py`
 
 ## Dateien, die unverändert bleiben
 
 - `backend/app/sync.py`
-- `backend/app/api/books.py`
 - `frontend/`
 
 ## Spezifikation
@@ -41,15 +42,18 @@ Gültigkeit standardmäßig 4 Stunden, konfigurierbar über `INVITE_TTL_HOURS`.
 werden alle Token dieser Sitzung abgewiesen und verbundene Clients erhalten
 `{"type": "bye", "reason": "session_closed"}`.
 
-Auch die Bildauslieferung unter `/media/...` akzeptiert einen gültigen
-Sitzungstoken, aber nur für das Buch dieser Sitzung.
+Auch `GET /api/books/{book_id}` und die Bildauslieferung unter `/media/...`
+akzeptieren einen gültigen Sitzungstoken im Header `Authorization: Bearer …`,
+aber nur für das Buch dieser Sitzung. Alle anderen Endpunkte unter `/api`
+bleiben dem Owner vorbehalten.
 
 ## Akzeptanzkriterien
 
 - [ ] Ein abgelaufener Token wird mit 404 abgewiesen
 - [ ] Der Klartext-Token erscheint in keinem Logeintrag — ein Test durchsucht die Logausgabe
 - [ ] Ein Token für Sitzung A funktioniert nicht für Sitzung B
-- [ ] Ein Sitzungstoken erlaubt `/media` nur für das Buch dieser Sitzung, sonst 404
+- [ ] Ein Sitzungstoken erlaubt `GET /api/books/{book_id}` und `/media` nur für das Buch dieser Sitzung, sonst 404
+- [ ] Ein Sitzungstoken öffnet keinen anderen Endpunkt unter `/api`, auch nicht `DELETE /api/books/{book_id}`: 404
 - [ ] Nach dem Schließen wird jeder Token dieser Sitzung abgewiesen
 
 ## Bei Unklarheit

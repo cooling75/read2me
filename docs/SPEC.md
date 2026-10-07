@@ -92,7 +92,7 @@ Alle unter `/api`, außer den letzten vier.
 | --- | --- | --- | --- |
 | GET | /api/books | owner | Liste der Bücher |
 | POST | /api/books | owner | Buch anlegen, Body `{"title": str}` |
-| GET | /api/books/{book_id} | owner | Buch mit Seiten |
+| GET | /api/books/{book_id} | owner oder Sitzungstoken für das Buch dieser Sitzung | Buch mit Seiten |
 | DELETE | /api/books/{book_id} | owner | Buch und Dateien löschen |
 | POST | /api/books/{book_id}/pages | owner | multipart, Feld `files`, mehrere Bilder |
 | PATCH | /api/books/{book_id}/pages | owner | Body `{"order": [page_id, ...]}` |
@@ -101,7 +101,7 @@ Alle unter `/api`, außer den letzten vier.
 | POST | /api/sessions/{session_id}/close | owner | Sitzung beenden |
 | GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung |
 | GET | /invite/{token} | gültiger Sitzungstoken | Leseansicht mit der Rolle aus dem Token |
-| GET | /media/books/{book_id}/{index}_{width}.webp | owner oder gültiger Sitzungstoken für diese Sitzung | Bildauslieferung |
+| GET | /media/books/{book_id}/{index}_{width}.webp | owner oder Sitzungstoken für das Buch dieser Sitzung | Bildauslieferung |
 | WS | /ws/{session_id} | Token als Query-Parameter `token` | Synchronisation |
 
 Unberechtigter Zugriff: immer 404.
@@ -109,6 +109,12 @@ Unberechtigter Zugriff: immer 404.
 `reader_url` und `invite_url` haben die Form `{BASE_URL}/invite/{token}`.
 `reader_url` trägt den Token der Rolle `reader` (Vorleser), `invite_url` den
 der Rolle `listener` (Kind).
+
+Der Owner meldet sich mit `OWNER_TOKEN` im Header `Authorization: Bearer …`
+oder per Cookie an (AP-2). Ein Sitzungstoken steht im Header
+`Authorization: Bearer …`. Ausnahmen sind `GET /invite/{token}` (im Pfad) und
+der WebSocket (Query-Parameter `token`).
+Zugriffe mit Sitzungstoken filtern über die `owner_id` der Sitzung.
 
 Obergrenzen: 60 Seiten je Buch, 15 MB je Bild, 200 MB je Buch.
 

@@ -35,6 +35,12 @@ Auflösung geladen, mit Fortschrittsanzeige. Erst danach ist Blättern möglich.
 Beim Wechsel wird nur zwischen bereits geladenen Bildern umgeschaltet, nie
 nachgeladen.
 
+Bilder werden per `fetch()` mit dem Sitzungstoken im Header
+`Authorization: Bearer …` geladen und über Blob-URLs angezeigt. Ein `<img>` mit
+der Bildadresse direkt geht nicht, weil `/media` den Sitzungstoken nur im
+Header annimmt. Seitenzahl, Texte und Fragen kommen aus
+`GET /api/books/{book_id}` mit demselben Header.
+
 Verbindungsabbruch: ein dezenter Hinweis am Rand, das aktuelle Bild bleibt
 stehen. Automatische Wiederverbindung mit wachsendem Abstand, höchstens alle
 10 Sekunden.

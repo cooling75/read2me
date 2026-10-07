@@ -40,10 +40,10 @@ Bei Unklarheit: abbrechen und fragen.
 ## Reihenfolge
 
 ```
-AP-0 ──┬── AP-1 ──┬── AP-2 ── AP-3
-       │          ├── AP-4 ──┬── AP-6
-       │          │          └── AP-9
-       │          └── AP-5
+AP-0 ──┬── AP-1 ──┬── AP-2 ──┬── AP-3
+       │          │          └── AP-5
+       │          └── AP-4 ──┬── AP-6
+       │                     └── AP-9
        └── AP-7 ── AP-10
 ```
 
