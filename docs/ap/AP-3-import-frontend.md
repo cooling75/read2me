@@ -1,6 +1,6 @@
 # AP-3 — Buch-Import im Frontend
 
-**Modell:** mittel · **Hängt ab von:** AP-2
+**Modell:** mittel · **Hängt ab von:** AP-11
 
 ## Ziel
 
@@ -24,8 +24,13 @@ Eine Seite, auf der ein Buch aus Fotos entsteht: auswählen, sortieren, zuschnei
 
 Die Seite liegt unter `/#/import` (`docs/SPEC.md`, Frontend-Adressen).
 `pages/import.ts` exportiert `mount(root: HTMLElement): void` und wird in
-`main.ts` eingetragen. Wählt `main.ts` die Seite noch nicht nach der Adresse
-aus, baut dieses Paket die Weiche.
+`main.ts` eingetragen. Die Weiche in `main.ts` und `lib/api.ts` gibt es seit
+AP-11; dieses Paket trägt seine Adresse ein und erweitert `api.ts`.
+
+Antwortet `GET /api/books` mit 404, ist niemand angemeldet: Die Seite führt
+dann zur Startseite `/`, wo man sich anmeldet (AP-11). Nach erfolgreichem
+Hochladen führt sie zu `/#/books/{book_id}`, wo Texte und Fragen eingetragen
+werden.
 
 Ablauf auf einer Seite: Titel eingeben, Fotos über ein Dateifeld wählen
 (`accept="image/*"`, `multiple`), Vorschau als Raster in Auswahlreihenfolge.

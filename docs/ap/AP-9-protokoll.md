@@ -10,6 +10,7 @@ Die wenigen Zahlen, an denen sich nach einigen Abenden ablesen lässt, ob das Di
 
 - `backend/app/events.py`
 - `backend/app/sync.py`
+- `backend/app/rooms.py`
 - `scripts/report.py`
 - `backend/tests/test_events.py`
 
@@ -31,7 +32,9 @@ Anzahl Seitenwechsel, Anzahl Trennungen. Die Dauer reicht vom ersten
 alle Sitzungen: Anzahl Abende, mittlere Dauer, mittlere Seitenzahl.
 
 Das Schreiben der Ereignisse darf den Sync nicht bremsen: gepuffert und in
-Stapeln geschrieben, nicht je Ereignis einzeln.
+Stapeln geschrieben, nicht je Ereignis einzeln. Geschrieben und gelesen wird
+über die Funktionen aus `repository.py` (AP-1). `session_start` und
+`session_end` entstehen in `rooms.py`, wo Räume angelegt werden und verfallen.
 
 ## Akzeptanzkriterien
 

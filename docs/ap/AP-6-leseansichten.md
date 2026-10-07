@@ -1,6 +1,6 @@
 # AP-6 — Leseansichten
 
-**Modell:** mittel · **Hängt ab von:** AP-4, AP-5
+**Modell:** mittel · **Hängt ab von:** AP-3, AP-4
 
 ## Ziel
 
@@ -26,8 +26,8 @@ Zwei Ansichten aus einer Datei, unterschieden durch die Rolle im Token.
 
 Die Leseansicht liegt unter `/invite/{token}` (`docs/SPEC.md`,
 Frontend-Adressen). `pages/read.ts` exportiert `mount(root: HTMLElement): void`
-und wird in `main.ts` eingetragen. Wählt `main.ts` die Seite noch nicht nach
-der Adresse aus, baut dieses Paket die Weiche.
+und wird in `main.ts` eingetragen. Die Weiche in `main.ts` gibt es seit AP-11;
+dieses Paket trägt nur seine Adresse ein.
 
 Die Ansicht liest den Token aus der Adresse `/invite/{token}` und holt sich
 über `GET /api/invite` (Token im Header) `session_id`, `book_id` und Rolle.

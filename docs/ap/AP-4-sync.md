@@ -23,7 +23,8 @@ Der WebSocket-Endpunkt, der beide Geräte auf derselben Seite hält — inklusiv
 ## Spezifikation
 
 `WS /ws/{session_id}`. Nachrichten und Regeln exakt nach `docs/SPEC.md`,
-keine zusätzlichen Typen und keine zusätzlichen Felder.
+keine zusätzlichen Typen und keine zusätzlichen Felder. Alle
+Datenbankzugriffe laufen über die Funktionen aus `repository.py` (AP-1).
 
 Der Sitzungstoken kommt nur in der `join`-Nachricht (Sync-Regeln 7 und 8).
 Geprüft wird er mit der Prüffunktion aus `invites.py` (AP-5). Gehört der Token

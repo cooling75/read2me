@@ -1,6 +1,6 @@
 # AP-11 — Owner-Bereich
 
-**Modell:** mittel · **Hängt ab von:** AP-3, AP-5
+**Modell:** mittel · **Hängt ab von:** AP-5
 
 ## Ziel
 
@@ -28,6 +28,10 @@ Adressen nach `docs/SPEC.md`, Abschnitt Frontend-Adressen: Startseite unter
 `/`, Texte und Fragen unter `/#/books/{book_id}`. Beide Seiten exportieren
 `mount(root: HTMLElement): void` und werden in `main.ts` eingetragen.
 
+AP-11 ist das erste Frontend-Paket nach AP-0: Es macht `main.ts` zur Weiche
+nach der Adresse und legt `lib/api.ts` an. AP-3 und AP-6 tragen später nur
+ihre Seiten ein und erweitern `api.ts` bei Bedarf.
+
 Anmeldung: Antwortet `GET /api/books` mit 404, zeigt die Startseite nur ein
 Eingabefeld für den Owner-Token und meldet über `POST /api/login` an. Das
 Cookie setzt der Server; das Frontend speichert den Token nirgends. Ein Knopf
@@ -47,7 +51,7 @@ Startseite:
   reicht. Bücher ohne Seiten zeigen einen Platzhalter.
 - Je Buch: „Sitzung starten“, „Texte bearbeiten“ (führt zu
   `/#/books/{book_id}`) und „Löschen“ mit Rückfrage.
-- Ein Weg zu `/#/import`.
+- Ein Weg zu `/#/import` (die Seite selbst baut AP-3).
 - „Sitzung starten“ ruft `POST /api/sessions` und zeigt danach zwei Links:
   `invite_url` für das Kind und `reader_url` zum Vorlesen. Geteilt wird über
   `navigator.share`, wo vorhanden, sonst durch Kopieren in die Zwischenablage.

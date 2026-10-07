@@ -28,6 +28,8 @@ die Rolle `reader`, einen für `listener`. Zurück kommt
 `{"session_id", "reader_url", "invite_url"}`, wobei `invite_url` der Link für
 das Kind ist.
 
+Alle Datenbankzugriffe laufen über die Funktionen aus `repository.py` (AP-1).
+
 Token: 32 Byte aus `secrets.token_urlsafe`. Gespeichert wird ausschließlich
 `sha256(token)`. Der Klartext erscheint nur in der Antwort auf diesen einen
 Aufruf.

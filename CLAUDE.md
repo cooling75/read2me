@@ -48,6 +48,22 @@ Dateien, die ein Paket nicht nennt, bleiben unverändert. Kein Aufräumen in
 fremden Dateien, keine Umbenennungen nebenbei, keine Formatierungsläufe über
 das ganze Repo.
 
+## Vor dem Commit
+
+Diese Liste vor dem Commit eines Pakets durchgehen. Fällt ein Punkt durch:
+nicht committen, sondern beheben oder fragen.
+
+1. Laufen alle Akzeptanzkriterien als automatisierte Tests, und sind Tests,
+   Linter und Typprüfung grün?
+2. Wurden nur die im Paket genannten Dateien angefasst? `git diff --stat` zeigt
+   das in einer Zeile.
+3. Wurde eine Abhängigkeit hinzugefügt? `git diff` auf `pyproject.toml` und
+   `package.json`. Wenn ja: nur nach Rückfrage (Regel 5).
+4. Steht irgendwo ein Token, ein Dateiname eines Nutzerbilds oder eine
+   IP-Adresse in einem Log-Aufruf?
+5. Filtert jede neue Abfrage nach `owner_id`?
+6. Steht der Branch noch auf dem des Pakets? `git branch --show-current`.
+
 ## Befehle
 
 ```

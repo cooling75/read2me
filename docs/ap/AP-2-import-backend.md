@@ -36,9 +36,12 @@ für den Owner. Den Zugriff mit Sitzungstoken ergänzt AP-5.
 oder dem Cookie `read2me_owner`, verglichen mit `secrets.compare_digest`.
 Fehlt oder stimmt er nicht: 404 bei allen Ressourcen-Endpunkten.
 
-Beim Start legt `main.py` den einen owner an (`name` = `owner`), falls es noch
-keinen gibt. `auth.py` ordnet jede Anfrage mit gültigem `OWNER_TOKEN` diesem
-owner zu; seine `id` ist die `owner_id` aller Abfragen.
+Beim Start führt `main.py` zuerst die Migrationen aus (Funktion aus `db.py`,
+AP-1) und legt dann den einen owner an (`name` = `owner`), falls es noch keinen
+gibt. `auth.py` ordnet jede Anfrage mit gültigem `OWNER_TOKEN` diesem owner zu;
+seine `id` ist die `owner_id` aller Abfragen.
+
+Alle Datenbankzugriffe laufen über die Funktionen aus `repository.py` (AP-1).
 
 Obergrenzen nach `docs/SPEC.md`: 15 MB je Bild, 60 Seiten je Buch und 200 MB
 gespeicherte Dateien im Verzeichnis des Buchs. Würde ein Upload eine davon

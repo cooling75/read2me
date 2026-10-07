@@ -1,6 +1,6 @@
 # AP-7 — Deployment hinter vorhandenem Reverse Proxy
 
-**Modell:** günstig · **Hängt ab von:** AP-0
+**Modell:** günstig · **Hängt ab von:** AP-2
 
 ## Ziel
 
@@ -30,6 +30,11 @@ Der Dienst hat `image: ${READ2ME_IMAGE:-read2me:local}` und `build: .`. Der
 Server zieht das fertige Release-Image aus der Registry (AP-12) und
 aktualisiert mit `docker compose pull && docker compose up -d`. Lokal baut
 `docker compose up --build` das Image als `read2me:local`.
+
+Das `Dockerfile` kopiert neben `backend/app` auch `backend/alembic.ini` und
+`backend/alembic/` ins Image. Die Anwendung führt die Migrationen beim Start
+selbst aus (AP-1, AP-2); ein leeres Datenvolume bekommt so beim ersten Start
+seine Datenbank.
 
 Der Dienst tritt einem externen Docker-Netzwerk bei, dessen Name aus `.env`
 kommt (`PROXY_NETWORK`).
@@ -104,6 +109,7 @@ spielt ein Archiv zurück.
 - [ ] Das `Dockerfile` startet Uvicorn mit `--proxy-headers`, `--forwarded-allow-ips`, `--ws-ping-interval 20` und `--no-access-log`
 - [ ] Wiederherstellung aus dem Archiv ergibt denselben Datenstand
 - [ ] `backup.sh` kommt ohne `sqlite3`-Kommandozeilenwerkzeug und ohne zusätzliches Paket im Image aus
+- [ ] Ein Container mit leerem Datenvolume legt beim Start die Datenbank an und antwortet auf `/health` mit `{"status": "ok"}`
 - [ ] `docker compose config` zeigt als Image den Wert aus `READ2ME_IMAGE`; ohne die Variable baut `docker compose up --build` lokal `read2me:local`
 - [ ] `.env.example` enthält keinen echten Token
 

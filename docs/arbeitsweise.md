@@ -25,7 +25,8 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 
 | Paket | Modell | Grund |
 | --- | --- | --- |
-| AP-0, AP-1, AP-7, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
+| AP-0, AP-7, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
+| AP-1 | mittel | Datenschicht mit dem `owner_id`-Filter für alle Folgepakete |
 | AP-3, AP-6, AP-11 | mittel | Oberflächen, viele kleine Entscheidungen |
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
@@ -34,14 +35,9 @@ Umschalten mit `/model` in der laufenden Sitzung.
 
 ## Was vor dem Merge geprüft wird
 
-1. Laufen alle Akzeptanzkriterien als Tests?
-2. Wurden nur die im Paket genannten Dateien angefasst? `git diff --stat` zeigt
-   das in einer Zeile.
-3. Wurde eine Abhängigkeit hinzugefügt? `git diff` auf `pyproject.toml` und
-   `package.json`.
-4. Steht irgendwo ein Token, ein Dateiname eines Nutzerbilds oder eine
-   IP-Adresse in einem Log-Aufruf?
-5. Filtert jede neue Abfrage nach `owner_id`?
+Die Prüfliste steht in `CLAUDE.md` unter „Vor dem Commit“, damit jede Sitzung
+sie automatisch kennt. Die Sitzung geht sie vor dem Commit selbst durch; vor
+dem Merge gehst du sie noch einmal durch.
 
 Punkt 5 ist der, den günstigere Modelle am häufigsten vergessen.
 
@@ -67,8 +63,8 @@ billiger als eine Rettung.
 ## Reihenfolge
 
 AP-0 und AP-1 selbst prüfen — sie legen die Form fest, an der sich alle
-weiteren Pakete orientieren. Danach laufen AP-2 und AP-7 parallel. Auf AP-2
-folgen AP-3 und AP-5, auf AP-5 folgt AP-4. AP-8 sobald AP-2, AP-5 und AP-7
-stehen, AP-9 sobald AP-4 steht, AP-12 sobald AP-7 steht. AP-6 und AP-11
-zuletzt. AP-10 nur, wenn eine Instanz ohne eigenen Reverse Proxy gebraucht
-wird.
+weiteren Pakete orientieren. Danach AP-2. Von dort laufen der Betrieb (AP-7,
+dann AP-12) und AP-5 parallel. Nach AP-5 laufen der Sync (AP-4, dann AP-9)
+und das Frontend (AP-11, AP-3, AP-6) parallel; AP-6 braucht zusätzlich AP-4.
+AP-8 sobald AP-4 und AP-7 stehen. AP-10 nur, wenn eine Instanz ohne eigenen
+Reverse Proxy gebraucht wird.
