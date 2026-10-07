@@ -76,9 +76,13 @@ echter Token:
 | `FORWARDED_ALLOW_IPS` | `*` |
 | `READ2ME_IMAGE` | `ghcr.io/cooling75/read2me:1.0.0` |
 
-`backup.sh` erzeugt ein datiertes tar.gz aus SQLite-Datei und Bildverzeichnis,
-nachdem die Datenbank mit `.backup` konsistent gesichert wurde — kein Kopieren
-einer offenen Datei. `restore.sh` spielt ein Archiv zurück.
+`backup.sh` sichert zuerst die Datenbank konsistent mit der Backup-Funktion
+aus Pythons `sqlite3`-Modul (`Connection.backup`), ausgeführt im laufenden
+Container, etwa über `docker compose exec read2me python …`. Kein Kopieren
+einer offenen Datei und kein `sqlite3`-Kommandozeilenwerkzeug: Das gibt es
+weder im Image noch zwingend auf dem Host. Danach erzeugt das Skript ein
+datiertes tar.gz aus dieser Sicherung und dem Bildverzeichnis. `restore.sh`
+spielt ein Archiv zurück.
 
 `docs/betrieb.md`, höchstens zwei Seiten:
 
@@ -98,6 +102,7 @@ einer offenen Datei. `restore.sh` spielt ein Archiv zurück.
 - [ ] Eine WebSocket-Verbindung durch Traefik bleibt fünf Minuten ohne jede Nachricht bestehen
 - [ ] Das `Dockerfile` startet Uvicorn mit `--proxy-headers`, `--forwarded-allow-ips`, `--ws-ping-interval 20` und `--no-access-log`
 - [ ] Wiederherstellung aus dem Archiv ergibt denselben Datenstand
+- [ ] `backup.sh` kommt ohne `sqlite3`-Kommandozeilenwerkzeug und ohne zusätzliches Paket im Image aus
 - [ ] `docker compose config` zeigt als Image den Wert aus `READ2ME_IMAGE`; ohne die Variable baut `docker compose up --build` lokal `read2me:local`
 - [ ] `.env.example` enthält keinen echten Token
 

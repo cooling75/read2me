@@ -1,6 +1,6 @@
 # AP-9 — Ereignisprotokoll
 
-**Modell:** günstig · **Hängt ab von:** AP-4
+**Modell:** mittel · **Hängt ab von:** AP-4
 
 ## Ziel
 

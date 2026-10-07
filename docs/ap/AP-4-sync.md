@@ -32,8 +32,10 @@ Nach `join` erhält der Client sofort `state`. Jede Zustandsänderung geht an
 alle Clients des Raums, den Absender eingeschlossen.
 
 `turn` und `point` nur von der Rolle `reader`. Eine Nachricht von einer anderen
-Rolle wird verworfen, als Ereignis protokolliert, und die Verbindung bleibt
-bestehen — kein Schließen, keine Fehlermeldung an den Absender.
+Rolle wird verworfen und als Logeintrag festgehalten (Ereignis,
+Sitzungskennung, Rolle; kein Inhalt, kein Token; nicht in der Tabelle
+`event`). Die Verbindung bleibt bestehen — kein Schließen, keine Fehlermeldung
+an den Absender.
 
 Die aktuelle Seite wird höchstens alle 5 Sekunden in die Datenbank
 geschrieben, und einmal beim Schließen des Raums.

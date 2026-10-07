@@ -1,6 +1,6 @@
 # AP-2 — Buch-Import im Backend
 
-**Modell:** günstig · **Hängt ab von:** AP-1
+**Modell:** stark · **Hängt ab von:** AP-1
 
 ## Ziel
 

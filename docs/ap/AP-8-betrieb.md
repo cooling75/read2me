@@ -1,6 +1,6 @@
 # AP-8 — Betriebsminimum
 
-**Modell:** günstig · **Hängt ab von:** AP-2, AP-5, AP-7
+**Modell:** mittel · **Hängt ab von:** AP-2, AP-5, AP-7
 
 ## Ziel
 

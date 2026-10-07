@@ -25,9 +25,10 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 
 | Paket | Modell | Grund |
 | --- | --- | --- |
-| AP-0, AP-1, AP-2, AP-7, AP-8, AP-9, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
+| AP-0, AP-1, AP-7, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
 | AP-3, AP-6, AP-11 | mittel | Oberflächen, viele kleine Entscheidungen |
-| AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
+| AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
+| AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
 
 Umschalten mit `/model` in der laufenden Sitzung.
 

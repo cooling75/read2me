@@ -169,8 +169,9 @@ Server zu Client:
 Regeln:
 
 1. Nur die Rolle `reader` darf `turn` und `point` senden. Der Server prüft das;
-   eine unberechtigte Nachricht wird verworfen und als Ereignis protokolliert,
-   die Verbindung bleibt bestehen.
+   eine unberechtigte Nachricht wird verworfen und als Logeintrag festgehalten
+   (Ereignis, Sitzungskennung, Rolle; kein Inhalt, kein Token), die Verbindung
+   bleibt bestehen. In die Tabelle `event` kommt sie nicht.
 2. Nach `join` sendet der Server sofort `state` mit dem vollständigen Zustand.
    Eine Wiederverbindung mitten im Vorlesen ist dadurch unsichtbar.
 3. `turn` trägt immer die absolute Seitenzahl, nie "vor" oder "zurück".
