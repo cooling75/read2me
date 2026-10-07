@@ -24,7 +24,8 @@ Ein zweiter Betriebsweg für Selbsthoster ohne eigenen Reverse Proxy: Caddy komm
 ## Spezifikation
 
 `docker-compose.aio.yml` ist eigenständig, kein Override von
-`docker-compose.yml`. Zwei Dienste: `read2me` (gleiches Image, gleiche
+`docker-compose.yml`. Zwei Dienste: `read2me` (gleiches Image, also
+`image: ${READ2ME_IMAGE:-read2me:local}` wie in `docker-compose.yml`, gleiche
 Umgebungsvariablen, keine veröffentlichten Ports) und `caddy`. Nur Caddy
 veröffentlicht Ports: 80, 443 und 443/udp.
 

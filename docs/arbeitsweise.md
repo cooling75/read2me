@@ -25,7 +25,7 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 
 | Paket | Modell | Grund |
 | --- | --- | --- |
-| AP-0, AP-1, AP-2, AP-7, AP-8, AP-9, AP-10 | günstig | feste Spezifikation, gerader Code |
+| AP-0, AP-1, AP-2, AP-7, AP-8, AP-9, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
 | AP-3, AP-6, AP-11 | mittel | Oberflächen, viele kleine Entscheidungen |
 | AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
 
@@ -68,5 +68,5 @@ billiger als eine Rettung.
 AP-0 und AP-1 selbst prüfen — sie legen die Form fest, an der sich alle
 weiteren Pakete orientieren. Danach laufen AP-2 und AP-7 parallel zu AP-4,
 AP-5 sobald AP-2 steht, AP-8 sobald AP-2, AP-5 und AP-7 stehen. AP-6 und
-AP-11 zuletzt. AP-10 nur, wenn eine Instanz ohne eigenen Reverse Proxy
-gebraucht wird.
+AP-11 zuletzt. AP-12 sobald AP-7 steht. AP-10 nur, wenn eine Instanz ohne
+eigenen Reverse Proxy gebraucht wird.

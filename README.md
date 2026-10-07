@@ -26,6 +26,7 @@ unter `https://vorlesen.example.org`.
 | [AP-9](docs/ap/AP-9-protokoll.md) | Ereignisprotokoll | offen |
 | [AP-10](docs/ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
 | [AP-11](docs/ap/AP-11-owner-bereich.md) | Owner-Bereich | offen |
+| [AP-12](docs/ap/AP-12-ci-releases.md) | CI und Releases | offen |
 
 ## Loslegen
 
@@ -59,7 +60,8 @@ AP-0 ──┬── AP-1 ──┬── AP-2 ──┬── AP-3 ── AP-11
        │          │          └── AP-5
        │          └── AP-4 ──┬── AP-6
        │                     └── AP-9
-       └── AP-7 ── AP-10
+       └── AP-7 ──┬── AP-10
+                  └── AP-12
 ```
 
 AP-6 braucht AP-4 und AP-5. AP-8 braucht AP-2, AP-5 und AP-7.

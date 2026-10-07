@@ -26,6 +26,11 @@ Die Anwendung läuft als einzelner Container hinter einem bereits vorhandenen Re
 keine veröffentlichten Ports — der Container ist nur über das Netzwerk des
 Proxys erreichbar. Das Datenverzeichnis liegt als benanntes Volume vor.
 
+Der Dienst hat `image: ${READ2ME_IMAGE:-read2me:local}` und `build: .`. Der
+Server zieht das fertige Release-Image aus der Registry (AP-12) und
+aktualisiert mit `docker compose pull && docker compose up -d`. Lokal baut
+`docker compose up --build` das Image als `read2me:local`.
+
 Der Dienst tritt einem externen Docker-Netzwerk bei, dessen Name aus `.env`
 kommt (`PROXY_NETWORK`).
 
@@ -69,6 +74,7 @@ echter Token:
 | `TRAEFIK_ENTRYPOINT` | `websecure` |
 | `TRAEFIK_CERTRESOLVER` | `letsencrypt` |
 | `FORWARDED_ALLOW_IPS` | `*` |
+| `READ2ME_IMAGE` | `ghcr.io/cooling75/read2me:1.0.0` |
 
 `backup.sh` erzeugt ein datiertes tar.gz aus SQLite-Datei und Bildverzeichnis,
 nachdem die Datenbank mit `.backup` konsistent gesichert wurde — kein Kopieren
@@ -92,6 +98,7 @@ einer offenen Datei. `restore.sh` spielt ein Archiv zurück.
 - [ ] Eine WebSocket-Verbindung durch Traefik bleibt fünf Minuten ohne jede Nachricht bestehen
 - [ ] Das `Dockerfile` startet Uvicorn mit `--proxy-headers`, `--forwarded-allow-ips`, `--ws-ping-interval 20` und `--no-access-log`
 - [ ] Wiederherstellung aus dem Archiv ergibt denselben Datenstand
+- [ ] `docker compose config` zeigt als Image den Wert aus `READ2ME_IMAGE`; ohne die Variable baut `docker compose up --build` lokal `read2me:local`
 - [ ] `.env.example` enthält keinen echten Token
 
 ## Bei Unklarheit
