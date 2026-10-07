@@ -179,7 +179,7 @@ Regeln:
 5. Der Sitzungszustand liegt im Speicher. Die aktuelle Seite wird höchstens
    alle 5 Sekunden in die Datenbank geschrieben.
 6. Fehlercodes: `invalid_token`, `expired_token`, `session_closed`,
-   `not_permitted`, `malformed`.
+   `malformed`.
 
 ## Fehlerkonventionen
 
