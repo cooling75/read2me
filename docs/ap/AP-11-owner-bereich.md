@@ -33,6 +33,13 @@ Eingabefeld für den Owner-Token und meldet über `POST /api/login` an. Das
 Cookie setzt der Server; das Frontend speichert den Token nirgends. Ein Knopf
 „Abmelden“ ruft `POST /api/logout`.
 
+Damit Browser und Passwort-Manager den Token speichern und wieder einfügen:
+Das Eingabefeld ist ein Passwortfeld (`type="password"`,
+`autocomplete="current-password"`) in einem `<form>` mit Absende-Knopf.
+Daneben steht ein unsichtbares Feld mit `autocomplete="username"` und dem
+festen Wert `read2me`, weil Passwort-Manager einen Eintrag ohne Benutzernamen
+oft nicht anlegen.
+
 Startseite:
 
 - Buchliste aus `GET /api/books`. Titelbild ist das erste Bild des Buchs
@@ -63,6 +70,7 @@ Farbwelt und Aufteilung übernehmen, Inhalte nicht. Bedienelemente mindestens
 ## Akzeptanzkriterien
 
 - [ ] Ohne Anmeldung zeigt `/` nur das Anmeldefeld; nach richtigem Token erscheint die Buchliste, nach falschem eine Fehlermeldung
+- [ ] Das Anmeldefeld hat `type="password"` und `autocomplete="current-password"` und steht in einem `<form>` mit Absende-Knopf und einem Feld mit `autocomplete="username"`
 - [ ] Nach der Anmeldung steht der Owner-Token weder in `localStorage` noch in `sessionStorage` noch in `document.cookie`
 - [ ] „Sitzung starten“ zeigt `invite_url` und `reader_url`; nach Neuladen des Tabs sind beide noch da
 - [ ] Nach „Sitzung beenden“ sind die Links verschwunden und die Sitzung ist geschlossen
