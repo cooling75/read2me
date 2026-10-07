@@ -30,19 +30,28 @@ unter `https://vorlesen.example.org`.
 
 ## Loslegen
 
+Voraussetzungen: `uv`, Node 24 und Docker.
+
+Als Nächstes dran ist ein offenes Paket aus der Tabelle oben, dessen
+Abhängigkeiten erledigt sind (siehe „Reihenfolge“). Am Beispiel AP-1:
+
 ```
-git init
-git add . && git commit -m "Spezifikation und Arbeitspakete"
-git checkout -b ap-0-geruest
+git checkout main && git pull
+git checkout -b ap-1-datenmodell
 claude
 ```
 
 In der Sitzung:
 
 ```
-Lies docs/SPEC.md und docs/ap/AP-0-geruest.md und arbeite AP-0 ab.
-Bei Unklarheit: abbrechen und fragen.
+Lies docs/SPEC.md und docs/ap/AP-1-datenmodell.md und arbeite AP-1 ab.
+Halte dich an CLAUDE.md. Bei Unklarheit: abbrechen und fragen.
 ```
+
+Während die Sitzung läuft, den Branch nicht wechseln, sonst landet der Commit
+auf dem falschen Branch. Vor dem Merge die Prüfliste aus
+`docs/arbeitsweise.md` durchgehen, danach den Status in der Tabelle
+nachtragen.
 
 ## Wegweiser
 
