@@ -50,6 +50,11 @@ Client-Adresse sieht und nicht die des Proxys. Standardwert `*` — zulässig nu
 weil der Container keinen Port veröffentlicht; `docs/betrieb.md` sagt das
 ausdrücklich.
 
+Außerdem startet Uvicorn mit `--no-access-log`. Das Access-Log schreibt Pfad
+und Query jeder Anfrage mit und damit Sitzungstoken, etwa aus
+`/invite/{token}` und `/ws/{session_id}?token=…`. Anfragen werden nur über das
+eigene Logging aus AP-8 protokolliert.
+
 `.env.example` enthält alle Variablen mit Erklärung und Beispielwert, kein
 echter Token:
 
@@ -85,7 +90,7 @@ einer offenen Datei. `restore.sh` spielt ein Archiv zurück.
 - [ ] Hinter einem laufenden Traefik führt `docker compose up -d` zu einer erreichbaren HTTPS-Adresse unter `DOMAIN`
 - [ ] `docker compose ps` zeigt für `read2me` keine Port-Zuordnung auf dem Host
 - [ ] Eine WebSocket-Verbindung durch Traefik bleibt fünf Minuten ohne jede Nachricht bestehen
-- [ ] Das `Dockerfile` startet Uvicorn mit `--proxy-headers`, `--forwarded-allow-ips` und `--ws-ping-interval 20`
+- [ ] Das `Dockerfile` startet Uvicorn mit `--proxy-headers`, `--forwarded-allow-ips`, `--ws-ping-interval 20` und `--no-access-log`
 - [ ] Wiederherstellung aus dem Archiv ergibt denselben Datenstand
 - [ ] `.env.example` enthält keinen echten Token
 

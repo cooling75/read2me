@@ -11,6 +11,7 @@ Sitzungen anlegen und Einladungslinks erzeugen, die ohne Konto funktionieren und
 - `backend/app/invites.py`
 - `backend/app/api/sessions.py`
 - `backend/app/main.py`
+- `backend/app/config.py`
 - `backend/tests/test_invites.py`
 
 ## Dateien, die unverändert bleiben

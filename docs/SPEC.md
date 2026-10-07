@@ -59,9 +59,12 @@ Eindeutigkeit: (`book_id`, `index`).
 | session_id | str | |
 | role | str | `reader` oder `listener` |
 | expires_at | datetime | Standard: 4 Stunden |
-| redeemed_at | datetime \| None | |
+| redeemed_at | datetime \| None | erster erfolgreicher Aufruf von `GET /invite/{token}` |
 
 Der Klartext-Token wird nirgends gespeichert und nirgends geloggt.
+
+Ein Token ist nicht einmalig: Er bleibt bis `expires_at` gültig, auch nach der
+Einlösung. `redeemed_at` hält nur den ersten Aufruf fest.
 
 ### event (für AP-9)
 | Feld | Typ | Hinweis |
@@ -83,7 +86,7 @@ data/books/{book_id}/{index}_{width}.webp
 
 ## HTTP-Endpunkte
 
-Alle unter `/api`, außer den letzten drei.
+Alle unter `/api`, außer den letzten vier.
 
 | Methode | Pfad | Auth | Zweck |
 | --- | --- | --- | --- |
@@ -94,13 +97,18 @@ Alle unter `/api`, außer den letzten drei.
 | POST | /api/books/{book_id}/pages | owner | multipart, Feld `files`, mehrere Bilder |
 | PATCH | /api/books/{book_id}/pages | owner | Body `{"order": [page_id, ...]}` |
 | PATCH | /api/pages/{page_id} | owner | Body `{"text": str\|null, "question": str\|null}` |
-| POST | /api/sessions | owner | Body `{"book_id": str}`, liefert `{"session_id", "invite_url"}` |
+| POST | /api/sessions | owner | Body `{"book_id": str}`, liefert `{"session_id", "reader_url", "invite_url"}` |
 | POST | /api/sessions/{session_id}/close | owner | Sitzung beenden |
 | GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung |
+| GET | /invite/{token} | gültiger Sitzungstoken | Leseansicht mit der Rolle aus dem Token |
 | GET | /media/books/{book_id}/{index}_{width}.webp | owner oder gültiger Sitzungstoken für diese Sitzung | Bildauslieferung |
 | WS | /ws/{session_id} | Token als Query-Parameter `token` | Synchronisation |
 
 Unberechtigter Zugriff: immer 404.
+
+`reader_url` und `invite_url` haben die Form `{BASE_URL}/invite/{token}`.
+`reader_url` trägt den Token der Rolle `reader` (Vorleser), `invite_url` den
+der Rolle `listener` (Kind).
 
 Obergrenzen: 60 Seiten je Buch, 15 MB je Bild, 200 MB je Buch.
 
