@@ -44,6 +44,13 @@ Umschalten mit `/model` in der laufenden Sitzung.
 
 Punkt 5 ist der, den günstigere Modelle am häufigsten vergessen.
 
+## Stand festhalten
+
+Der Stand aller Pakete steht in der Tabelle im `README.md`. Kein Paket nennt
+das README in seiner Dateiliste, also wird die Tabelle außerhalb der Pakete
+gepflegt: beim Anlegen des Branches auf „in Arbeit“, nach dem Merge auf
+„erledigt“ mit dem Commit des Pakets.
+
 ## Wenn ein Paket schiefgeht
 
 Nicht nachbessern lassen, sondern verwerfen und neu ansetzen:

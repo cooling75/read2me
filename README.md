@@ -8,9 +8,24 @@ Bücher; es gibt keinen Katalog und keine Inhalte von Dritten.
 
 ## Stand
 
-Noch nichts gebaut. Dieses Repo enthält die Spezifikation und die
-Arbeitspakete. Die erste Instanz entsteht unter
-`https://vorlesen.example.org`.
+Welches Paket wie weit ist, steht in dieser Tabelle. Sie wird außerhalb der
+Pakete gepflegt (siehe `docs/arbeitsweise.md`). Die erste Instanz entsteht
+unter `https://vorlesen.example.org`.
+
+| Paket | Thema | Status |
+| --- | --- | --- |
+| [AP-0](docs/ap/AP-0-geruest.md) | Repo-Gerüst | erledigt (`faaaba2`) |
+| [AP-1](docs/ap/AP-1-datenmodell.md) | Datenmodell und Migrationen | offen |
+| [AP-2](docs/ap/AP-2-import-backend.md) | Buch-Import im Backend | offen |
+| [AP-3](docs/ap/AP-3-import-frontend.md) | Buch-Import im Frontend | offen |
+| [AP-4](docs/ap/AP-4-sync.md) | Sync-Server | offen |
+| [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | offen |
+| [AP-6](docs/ap/AP-6-leseansichten.md) | Leseansichten | offen |
+| [AP-7](docs/ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | offen |
+| [AP-8](docs/ap/AP-8-betrieb.md) | Betriebsminimum | offen |
+| [AP-9](docs/ap/AP-9-protokoll.md) | Ereignisprotokoll | offen |
+| [AP-10](docs/ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
+| [AP-11](docs/ap/AP-11-owner-bereich.md) | Owner-Bereich | offen |
 
 ## Loslegen
 
