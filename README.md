@@ -18,14 +18,14 @@ unter `https://vorlesen.example.org`.
 | [AP-1](docs/ap/AP-1-datenmodell.md) | Datenmodell und Migrationen | erledigt (`5bb8e6f`) |
 | [AP-2](docs/ap/AP-2-import-backend.md) | Buch-Import im Backend | erledigt (`60cd691`) |
 | [AP-3](docs/ap/AP-3-import-frontend.md) | Buch-Import im Frontend | offen |
-| [AP-4](docs/ap/AP-4-sync.md) | Sync-Server | offen |
+| [AP-4](docs/ap/AP-4-sync.md) | Sync-Server | erledigt (`91ec0b4`) |
 | [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | erledigt (`4367b66`) |
 | [AP-6](docs/ap/AP-6-leseansichten.md) | Leseansichten | offen |
-| [AP-7](docs/ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | erledigt (`8ed67cb`); auf dem Server offen: HTTPS, WebSocket (nach AP-4) |
+| [AP-7](docs/ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | erledigt (`8ed67cb`); auf dem Server offen: HTTPS, WebSocket durch Traefik |
 | [AP-8](docs/ap/AP-8-betrieb.md) | Betriebsminimum | offen |
 | [AP-9](docs/ap/AP-9-protokoll.md) | Ereignisprotokoll | offen |
 | [AP-10](docs/ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
-| [AP-11](docs/ap/AP-11-owner-bereich.md) | Owner-Bereich | offen |
+| [AP-11](docs/ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
 | [AP-12](docs/ap/AP-12-ci-releases.md) | CI und Releases | offen |
 
 ## Zurückgestellt
