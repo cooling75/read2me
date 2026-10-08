@@ -364,10 +364,10 @@ describe("Weiche in main.ts", () => {
     await vi.waitFor(() => expect(root.querySelector("form.login")).not.toBeNull());
   });
 
-  test("Adressen anderer Pakete zeigen noch den Platzhalter", () => {
+  test("unbekannte Adressen zeigen den Platzhalter", () => {
     const root = newRoot();
 
-    route(root, { pathname: "/invite/abc", hash: "" });
+    route(root, { pathname: "/unbekannt", hash: "" });
     expect(root.textContent).toBe("read2me");
   });
 });

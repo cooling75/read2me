@@ -1,6 +1,7 @@
 import { bookIdFromHash, mount as mountBook } from "./pages/book";
 import { mount as mountHome } from "./pages/home";
 import { mount as mountImport } from "./pages/import";
+import { mount as mountRead, tokenFromPath } from "./pages/read";
 
 export function render(root: HTMLElement): void {
   root.textContent = "read2me";
@@ -8,7 +9,6 @@ export function render(root: HTMLElement): void {
 
 /**
  * Wählt die Seite anhand der Adresse (docs/SPEC.md, Frontend-Adressen).
- * Noch nicht eingetragen: `/invite/{token}` (AP-6); solange zeigt sie den Platzhalter.
  */
 export function route(
   root: HTMLElement,
@@ -27,6 +27,10 @@ export function route(
       mountBook(root);
       return;
     }
+  }
+  if (tokenFromPath(pathname) !== null) {
+    mountRead(root);
+    return;
   }
   render(root);
 }
