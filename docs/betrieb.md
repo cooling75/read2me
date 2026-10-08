@@ -66,9 +66,10 @@ hält die Instanz dafür kurz an und startet sie danach wieder. Die Datenbank im
 Archiv wird vor dem Ersetzen geprüft; ist sie beschädigt, bleibt alles
 unverändert.
 
-**Protokoll.** Der Server schreibt kein Zugriffsprotokoll. Das würde Pfade
-und damit Einladungstoken in die Logdatei schreiben. Strukturiertes Logging
-folgt mit AP-8.
+**Protokoll.** Der Server schreibt kein Zugriffsprotokoll von Uvicorn. Das
+würde Pfade und damit Einladungstoken in die Logdatei schreiben. Stattdessen
+schreibt die Anwendung eine JSON-Zeile je Anfrage und Ereignis, ohne Token,
+Buchtitel und IP-Adressen. Anzeigen mit `docker compose logs read2me`.
 
 ## 3. Andere Reverse Proxys
 

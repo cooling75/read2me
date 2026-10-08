@@ -43,10 +43,11 @@ Punkt 5 ist der, den günstigere Modelle am häufigsten vergessen.
 
 ## Stand festhalten
 
-Der Stand aller Pakete steht in der Tabelle im `README.md`. Kein Paket nennt
-das README in seiner Dateiliste, also wird die Tabelle außerhalb der Pakete
-gepflegt: beim Anlegen des Branches auf „in Arbeit“, nach dem Merge auf
-„erledigt“ mit dem Commit des Pakets.
+Der Stand aller Pakete steht in der Tabelle in `docs/entwicklung.md`. Kein
+Paket nennt diese Datei in seiner Dateiliste, also wird die Tabelle außerhalb
+der Pakete gepflegt: beim Anlegen des Branches auf „in Arbeit“, nach dem Merge
+auf „erledigt“ mit dem Commit des Pakets. Das `README.md` ist die Anleitung
+für Benutzer und enthält keinen Entwicklungsstand.
 
 ## Wenn ein Paket schiefgeht
 

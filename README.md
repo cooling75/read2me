@@ -1,93 +1,183 @@
 # read2me
 
-Gemeinsam ein Bilderbuch anschauen, während einer vorliest — auf zwei Geräten,
-über beliebige Entfernung. Der Ton läuft über ein normales Telefonat.
+Gemeinsam ein Bilderbuch anschauen, während einer vorliest, auf zwei Geräten
+und über beliebige Entfernung. Den Ton macht ihr per Telefon oder Videoanruf;
+read2me sorgt dafür, dass beide immer dieselbe Seite sehen.
 
-Ein Familienwerkzeug für den Eigenbetrieb. Die Bücher sind eigene Fotos eigener
-Bücher; es gibt keinen Katalog und keine Inhalte von Dritten.
+read2me ist ein Familienwerkzeug für den eigenen Server. Ihr fotografiert eure
+eigenen Bücher, es gibt keinen Katalog, kein Konto und keine Inhalte von
+Dritten.
 
-## Stand
+## So funktioniert es
 
-Welches Paket wie weit ist, steht in dieser Tabelle. Sie wird außerhalb der
-Pakete gepflegt (siehe `docs/arbeitsweise.md`). Die erste Instanz entsteht
-unter `https://vorlesen.example.org`.
+1. **Buch importieren.** Die Seiten eines Bilderbuchs mit dem Telefon
+   fotografieren, in read2me hochladen, zuschneiden, drehen und sortieren. Auf
+   Wunsch je Seite einen Vorlesetext und eine Mitmach-Frage eintragen.
+2. **Sitzung starten.** read2me erzeugt zwei Links: einen für das Kind und
+   einen zum Vorlesen.
+3. **Link schicken, anrufen, vorlesen.** Wer vorliest, sieht Bild, Text und
+   Frage und blättert. Beim Kind erscheint sofort dieselbe Seite,
+   bildschirmfüllend und ohne Knöpfe außer „Beenden“. Tippt der Vorleser aufs
+   Bild, leuchtet die Stelle beim Kind auf; tippt das Kind aufs Bild, erscheint
+   ein kleines Herz.
 
-| Paket | Thema | Status |
-| --- | --- | --- |
-| [AP-0](docs/ap/AP-0-geruest.md) | Repo-Gerüst | erledigt (`faaaba2`) |
-| [AP-1](docs/ap/AP-1-datenmodell.md) | Datenmodell und Migrationen | erledigt (`5bb8e6f`) |
-| [AP-2](docs/ap/AP-2-import-backend.md) | Buch-Import im Backend | erledigt (`60cd691`) |
-| [AP-3](docs/ap/AP-3-import-frontend.md) | Buch-Import im Frontend | erledigt (`19fa8dd`); offen: 20 Seiten auf dem Telefon in unter fünf Minuten, von dir zu prüfen |
-| [AP-4](docs/ap/AP-4-sync.md) | Sync-Server | erledigt (`91ec0b4`) |
-| [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | erledigt (`4367b66`) |
-| [AP-6](docs/ap/AP-6-leseansichten.md) | Leseansichten | erledigt (`3e1ada7`) |
-| [AP-7](docs/ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | erledigt (`8ed67cb`); auf dem Server offen: HTTPS, WebSocket durch Traefik |
-| [AP-8](docs/ap/AP-8-betrieb.md) | Betriebsminimum | erledigt (`c16e632`) |
-| [AP-9](docs/ap/AP-9-protokoll.md) | Ereignisprotokoll | erledigt (`4174a78`) |
-| [AP-10](docs/ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
-| [AP-11](docs/ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
-| [AP-12](docs/ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); offen auf GitHub: erster CI-Lauf, Test-Tag `v0.0.1` |
+Die Links brauchen kein Konto, gelten vier Stunden und nur, solange die
+Sitzung läuft.
 
-## Zurückgestellt
+## Voraussetzungen
 
-Ideen, die noch kein Paket haben:
+**Für den Betrieb**
 
-- **Farbprofil der Fotos:** AP-2 verwirft beim Umrechnen alle Metadaten und
-  damit auch das Farbprofil. Fotos im Display-P3-Farbraum, etwa vom iPhone,
-  wirken dadurch etwas blasser. Abhilfe: in `backend/app/images.py` vor dem
-  Verwerfen mit Pillow nach sRGB umrechnen (`ImageCms`, keine neue
-  Abhängigkeit). Braucht ein eigenes kleines Paket.
-- **Gemeinsame DOM-Hilfsfunktion:** `h()` steht doppelt in
-  `frontend/src/pages/home.ts` und `book.ts` (AP-11), weil kein Paket ein
-  `lib/dom.ts` vorsieht; AP-3 und AP-6 legen sie vermutlich noch einmal an.
-  Später in ein gemeinsames `frontend/src/lib/dom.ts` ziehen.
-- **Größe von WebSocket-Nachrichten:** Uvicorn nimmt Nachrichten bis 16 MiB
-  an, das Protokoll kennt nur winzige. Im `Dockerfile` mit `--ws-max-size`
-  auf einen kleinen Wert begrenzen, etwa 4096 Byte.
+- Ein Linux-Server mit Docker und dem Compose-Plugin, amd64 oder arm64 (etwa
+  ein Raspberry Pi mit 64-Bit-System).
+- Eine eigene Domain oder Subdomain, deren DNS-Eintrag auf den Server zeigt.
+- Ein Reverse Proxy mit HTTPS. Vorgesehen ist ein Traefik, der schon auf dem
+  Server läuft und Zertifikate holt. Andere Proxys gehen auch, siehe
+  [docs/betrieb.md](docs/betrieb.md). Ein Weg ganz ohne eigenen Proxy ist
+  geplant, aber noch nicht fertig.
+- HTTPS ist Pflicht: Die Anmeldung nutzt ein sicheres Cookie, das Browser nur
+  über HTTPS schicken.
+- Speicherplatz für die Bücher: je Buch einige zehn MB, höchstens 200 MiB.
 
-## Loslegen
+**Für die Benutzung**
 
-Voraussetzungen: `uv`, Node 24 und Docker.
+- Ein aktueller Browser auf Telefon, Tablet oder Computer. Es muss nichts
+  installiert werden.
+- Für den Ton ein normales Telefonat oder ein Videoanruf.
 
-Als Nächstes dran ist ein offenes Paket aus der Tabelle oben, dessen
-Abhängigkeiten erledigt sind (siehe „Reihenfolge“). Am Beispiel AP-1:
+## Einrichten
 
+1. Das Repository auf den Server holen:
+
+   ```bash
+   git clone https://github.com/cooling75/read2me.git
+   cd read2me
+   ```
+
+2. Die Konfiguration anlegen und anpassen:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   | Variable | Bedeutung |
+   | --- | --- |
+   | `DOMAIN` | Hostname der Instanz, etwa `vorlesen.example.org` |
+   | `BASE_URL` | Vollständige Adresse, etwa `https://vorlesen.example.org`; daraus entstehen die Links |
+   | `OWNER_TOKEN` | Euer Passwort für read2me. Einen langen Zufallswert erzeugen, siehe unten |
+   | `PROXY_NETWORK` | Docker-Netzwerk, in dem Traefik läuft |
+   | `TRAEFIK_ENTRYPOINT` | Entrypoint für HTTPS aus der Traefik-Konfiguration, etwa `websecure` |
+   | `TRAEFIK_CERTRESOLVER` | Certresolver aus der Traefik-Konfiguration, etwa `letsencrypt` |
+   | `READ2ME_IMAGE` | Fertiges Image einer Version, etwa `ghcr.io/cooling75/read2me:1.0.0`; leer lassen, um selbst zu bauen |
+   | `INVITE_TTL_HOURS` | Gültigkeit der Links in Stunden, Standard 4 |
+
+   `DATA_DIR` und `FORWARDED_ALLOW_IPS` bleiben, wie sie sind. Einen
+   `OWNER_TOKEN` erzeugt dieser Befehl:
+
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+
+3. Starten, mit dem fertigen Image aus `READ2ME_IMAGE`:
+
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+
+   Oder, mit leerem `READ2ME_IMAGE`, das Image auf dem Server bauen:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. Prüfen: `https://vorlesen.example.org/health` antwortet mit
+   `{"status": "ok"}`. Nach einem Neustart des Servers startet read2me von
+   selbst wieder.
+
+## Bedienen
+
+**Anmelden.** `https://vorlesen.example.org` öffnen, den `OWNER_TOKEN`
+eingeben und „Anmelden“ wählen. Browser und Passwort-Manager bieten an, ihn zu
+speichern. Die Anmeldung hält ein Jahr; „Abmelden“ beendet sie. Wer den
+`OWNER_TOKEN` in `.env` ändert, meldet alle Geräte ab.
+
+**Buch importieren.** „Buch importieren“ wählen, einen Titel eingeben und
+unter „Fotos der Seiten“ die Fotos auswählen. Jede Seite lässt sich
+zuschneiden, drehen, entfernen und am Griff an eine andere Stelle ziehen.
+„Buch hochladen“ legt das Buch an. Ein Buch hat höchstens 60 Seiten.
+
+**Texte und Fragen.** Bei einem Buch „Texte bearbeiten“ wählen, je Seite den
+Vorlesetext und die Mitmach-Frage eintragen und „Speichern“. Beides sieht nur,
+wer vorliest.
+
+**Vorlesen.** Beim Buch „Sitzung starten“. Unter „Laufende Sitzung“ stehen
+dann zwei Links:
+
+- **Für das Kind:** über „Teilen“ etwa per Messenger schicken.
+- **Zum Vorlesen:** selbst öffnen, auf diesem oder einem anderen Gerät, oder
+  an jemand anderen schicken, der vorlesen soll.
+
+Beide Ansichten laden zuerst das ganze Buch; danach geht das Blättern ohne
+Wartezeit. Geblättert wird mit „← Zurück“ und „Weiter →“, mit den
+Pfeiltasten oder der Leertaste. „Live“ zeigt, dass das Kind verbunden ist.
+Bricht die Verbindung ab, bleibt das Bild stehen, und read2me verbindet sich
+von selbst neu.
+
+**Beenden.** Auf der Startseite „Sitzung beenden“ wählen. Danach zeigen beide
+Ansichten „Das Vorlesen ist zu Ende.“, und die Links gelten nicht mehr. Ohne
+Beenden laufen sie nach vier Stunden ab.
+
+## Betrieb
+
+**Aktualisieren.** In `.env` `READ2ME_IMAGE` auf die neue Version setzen,
+dann:
+
+```bash
+docker compose pull && docker compose up -d
 ```
-git checkout main && git pull
-git checkout -b ap-1-datenmodell
-claude
+
+Wer selbst baut, holt den neuen Stand mit `git pull` und startet mit
+`docker compose up -d --build`.
+
+**Sichern.** Bei laufender Instanz schreibt dieses Skript ein datiertes Archiv
+mit Datenbank und allen Bildern, ohne Angabe nach `data/backups`:
+
+```bash
+scripts/backup.sh
 ```
 
-In der Sitzung:
+Das Archiv enthält alle Fotos und gehört an einen zweiten Ort außerhalb des
+Servers.
 
-```
-Lies docs/SPEC.md und docs/ap/AP-1-datenmodell.md und arbeite AP-1 ab.
-Halte dich an CLAUDE.md. Bei Unklarheit: abbrechen und fragen.
-```
+**Zurückspielen.** Ersetzt nach einer Rückfrage alle Daten der Instanz durch
+das Archiv:
 
-Während die Sitzung läuft, den Branch nicht wechseln, sonst landet der Commit
-auf dem falschen Branch. Vor dem Merge die Prüfliste aus
-`docs/arbeitsweise.md` durchgehen, danach den Status in der Tabelle
-nachtragen.
-
-## Wegweiser
-
-| Datei | Inhalt |
-| --- | --- |
-| `CLAUDE.md` | Projektregeln, gelten in jeder Sitzung |
-| `docs/SPEC.md` | Datenmodell, Endpunkte, Sync-Protokoll — verbindlich |
-| `docs/arbeitsweise.md` | Modellwahl, Prüfliste, Umgang mit Fehlschlägen |
-| `docs/ap/` | die Arbeitspakete |
-
-## Reihenfolge
-
-```
-AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬── AP-8
-                       │          │          └── AP-9
-                       │          └── AP-11 ── AP-3 ── AP-6
-                       └── AP-7 ──┬── AP-10
-                                  └── AP-12
+```bash
+scripts/restore.sh ARCHIV.tar.gz
 ```
 
-AP-6 braucht AP-3 und AP-4. AP-8 braucht AP-4 und AP-7.
-AP-10 ist optional und nur für Instanzen ohne eigenen Reverse Proxy.
+**Logs.** `docker compose logs read2me` zeigt JSON-Zeilen. Sie enthalten
+keine Token, keine Buchtitel und keine IP-Adressen.
+
+## Wenn etwas nicht geht
+
+- **Die Seite ist nicht erreichbar:** `docker compose ps` zeigt, ob read2me
+  läuft. Findet Traefik den Container nicht, stimmt meist `PROXY_NETWORK` nicht
+  mit dem Netzwerk von Traefik überein.
+- **Die Anmeldung klappt nicht:** Sie geht nur über HTTPS. Den Token mit dem
+  Wert in `.env` vergleichen. Nach zu vielen Versuchen ist eine Minute Pause
+  nötig.
+- **Beim Kind steht dauerhaft „Verbindung unterbrochen“:** Der Proxy muss
+  WebSocket-Verbindungen unter `/ws/` durchreichen; Traefik tut das von selbst,
+  für andere Proxys siehe [docs/betrieb.md](docs/betrieb.md).
+- **„Dieser Link ist abgelaufen“ oder „nicht mehr gültig“:** Eine neue
+  Sitzung starten und den neuen Link schicken.
+- **Mehr Details:** `docker compose logs read2me`.
+
+## Mehr
+
+- [docs/betrieb.md](docs/betrieb.md): Betrieb im Detail, andere Reverse
+  Proxys, Releases
+- [docs/entwicklung.md](docs/entwicklung.md): Stand der Entwicklung, für alle,
+  die mitbauen
+- [docs/SPEC.md](docs/SPEC.md): technische Spezifikation
