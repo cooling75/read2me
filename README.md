@@ -19,7 +19,7 @@ unter `https://vorlesen.example.org`.
 | [AP-2](docs/ap/AP-2-import-backend.md) | Buch-Import im Backend | erledigt (`60cd691`) |
 | [AP-3](docs/ap/AP-3-import-frontend.md) | Buch-Import im Frontend | offen |
 | [AP-4](docs/ap/AP-4-sync.md) | Sync-Server | offen |
-| [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | offen |
+| [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | erledigt (`4367b66`) |
 | [AP-6](docs/ap/AP-6-leseansichten.md) | Leseansichten | offen |
 | [AP-7](docs/ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | offen |
 | [AP-8](docs/ap/AP-8-betrieb.md) | Betriebsminimum | offen |
