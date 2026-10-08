@@ -49,7 +49,9 @@ Ideen, die noch kein Paket haben:
   Buchtitel und IP-Adressen. Am 8. Oktober 2026 einmal von Hand gelaufen,
   44 von 44 Prüfungen bestanden. Als dauerhafter Test in der CI braucht es
   ein eigenes Paket: Skript unter `scripts/tests/`, ein Job in `ci.yml`. Es
-  nutzt httpx2, websockets und Pillow aus der Umgebung des Backends.
+  nutzt httpx2, websockets und Pillow aus der Umgebung des Backends. Die
+  Vorlage samt Anleitung liegt in `docs/vorlagen/e2e.py`; die Log-Prüfung und
+  das Aufräumen macht sie noch nicht selbst.
 
 ## Nächstes Paket starten
 
