@@ -38,8 +38,8 @@ keinen gibt. Jede Anfrage mit gültigem `OWNER_TOKEN` gehört zu ihm.
 | id | str (uuid4) | |
 | book_id | str | Fremdschlüssel auf book |
 | index | int | 0-basiert, lückenlos |
-| width | int | Originalbreite in Pixeln |
-| height | int | Originalhöhe in Pixeln |
+| width | int | Breite in Pixeln nach Anwendung der EXIF-Drehung |
+| height | int | Höhe in Pixeln nach Anwendung der EXIF-Drehung |
 | text | str \| None | optionaler Vorlesetext |
 | question | str \| None | optionale Mitmach-Frage |
 
@@ -137,8 +137,35 @@ Ein Sitzungstoken steht im Header `Authorization: Bearer …`. Ausnahmen sind
 `GET /invite/{token}` (im Pfad) und der WebSocket (in der `join`-Nachricht).
 Zugriffe mit Sitzungstoken filtern über die `owner_id` der Sitzung.
 
-Obergrenzen: 60 Seiten je Buch, 15 MB je Bild, 200 MB je Buch. Die 200 MB
-beziehen sich auf die gespeicherten Dateien im Verzeichnis des Buchs.
+Obergrenzen: 60 Seiten je Buch, 15 MiB je Bild, 200 MiB je Buch
+(1 MiB = 1024² Byte). Die 200 MiB beziehen sich auf die gespeicherten Dateien
+im Verzeichnis des Buchs.
+
+Der Body einer Anfrage ist höchstens 50 MiB groß bei
+`POST /api/books/{book_id}/pages`, sonst höchstens 1 MiB. Gezählt werden die
+tatsächlich gelesenen Bytes; darüber bricht der Server mit 413 ab. Diese
+Grenze gilt auch ohne Anmeldung, denn FastAPI liest den Body vor der
+Anmeldeprüfung. Ein Upload trägt damit höchstens drei Bilder in voller Größe.
+
+## Antwortformate
+
+| Endpunkt | Erfolg | Antwort |
+| --- | --- | --- |
+| GET /api/books | 200 | Liste von Büchern |
+| POST /api/books | 201 | Buch |
+| GET /api/books/{book_id} | 200 | Buch mit Seiten |
+| DELETE /api/books/{book_id} | 204 | leer |
+| POST /api/books/{book_id}/pages | 201 | Buch mit Seiten |
+| PATCH /api/books/{book_id}/pages | 200 | Buch mit Seiten |
+| PATCH /api/pages/{page_id} | 200 | Seite |
+
+Buch: `{"id", "title", "page_count", "created_at"}`, ohne `owner_id`.
+Buch mit Seiten: zusätzlich `"pages"`, eine Liste von Seiten, nach `index`
+sortiert. Seite: `{"id", "book_id", "index", "width", "height", "text",
+"question"}`. Zeitangaben stehen in ISO 8601 und UTC mit `Z`, etwa
+`"2026-10-08T19:30:00Z"`.
+
+Ein Bild, das sich nicht lesen lässt, beantwortet der Upload mit 422.
 
 ## Frontend-Adressen
 

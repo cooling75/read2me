@@ -30,6 +30,13 @@ Rate Limits im Speicher, je Client-IP: 10 Sitzungserstellungen je Minute,
 10 Anmeldeversuche (`POST /api/login`) je Minute.
 Überschreitung: 429 beziehungsweise Ablehnung des Verbindungsaufbaus.
 
+Grenze für den Body einer Anfrage nach `docs/SPEC.md`: 50 MiB bei
+`POST /api/books/{book_id}/pages`, sonst 1 MiB. Eine Middleware in
+`limits.py` zählt die tatsächlich gelesenen Bytes, verlässt sich also nicht
+auf `Content-Length`, und bricht beim Überschreiten mit 413 ab, ohne den Rest
+zu lesen. Sie greift vor der Anmeldeprüfung, weil FastAPI den Body schon
+vorher einliest.
+
 Die Client-IP ist `request.client.host`. Hinter dem Proxy setzt Uvicorn sie
 bereits aus `X-Forwarded-For` (AP-7). Dieses Paket wertet den Header nicht
 selbst aus — sonst könnte jeder Client sich eine beliebige Adresse geben.
@@ -45,6 +52,8 @@ ohne Details wie Pfade oder Fehlermeldungen.
 - [ ] Ein Test durchsucht die Logausgabe eines vollständigen Ablaufs auf Token, Buchtitel und IP-Adressen und findet nichts
 - [ ] `/health` meldet einen Fehler, wenn `DATA_DIR` nicht beschreibbar ist
 - [ ] Kein Code in diesem Paket liest `X-Forwarded-For` direkt
+- [ ] Ein Upload über 50 MiB ohne Anmeldung wird mit 413 abgebrochen, und der Server liest dabei nicht mehr als die Grenze plus einen Lesepuffer
+- [ ] Eine andere Anfrage mit mehr als 1 MiB Body wird mit 413 abgewiesen, auch ohne `Content-Length`
 
 ## Bei Unklarheit
 
