@@ -1,0 +1,97 @@
+# Prüft jeden Push auf main und jeden Pull Request. Läuft außerdem als
+# wiederverwendbarer Workflow aus release.yml, bevor ein Image entsteht.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+# Auf Workflow-Ebene nur Lesezugriff. Kein Job hier schreibt Pakete oder Inhalte.
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23" # dieselbe Version wie im Dockerfile
+      - name: Abhängigkeiten
+        working-directory: backend
+        run: uv sync --frozen
+      - name: Lint
+        working-directory: backend
+        run: uv run ruff check .
+      - name: Typen
+        working-directory: backend
+        run: uv run mypy app
+      - name: Tests
+        working-directory: backend
+        run: uv run pytest
+
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Abhängigkeiten
+        working-directory: frontend
+        run: npm ci
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Tests
+        working-directory: frontend
+        run: npm test
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Image bauen
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: read2me:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # Platzhalter, keine Geheimnisse. Übergeben per Name, damit der Wert nicht im Befehl steht.
+      - name: Rauchtest
+        env:
+          OWNER_TOKEN: ci-platzhalter
+          BASE_URL: http://localhost:8000
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:8000:8000 -e OWNER_TOKEN -e BASE_URL read2me:ci
+          for _ in $(seq 30); do
+            if curl -fsS http://127.0.0.1:8000/health | python3 -c 'import json, sys; sys.exit(json.load(sys.stdin) != {"status": "ok"})'; then
+              echo "Rauchtest bestanden"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs smoke
+          exit 1
+
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Betriebstests (AP-7)
+        env:
+          READ2ME_DOCKER_TESTS: "1"
+        run: python3 -m unittest discover -s scripts/tests

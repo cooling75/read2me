@@ -1,0 +1,7 @@
+# Hält nur die Actions aktuell, Abhängigkeiten von backend und frontend bleiben unberührt.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

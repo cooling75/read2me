@@ -95,3 +95,12 @@ Verbindung auch über das Standard-Zeitlimit von nginx hinaus offen. Alle
 
 Wer keinen Reverse Proxy betreibt, nimmt den All-in-One-Weg mit Caddy (AP-10).
 Er bringt den Proxy mit.
+
+## 5. Releases
+
+1. Release erzeugen: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+2. Einmalig nach dem ersten Release: das Paket `read2me` in den
+   Paket-Einstellungen auf GitHub öffentlich schalten. Das lässt sich nicht
+   rückgängig machen.
+3. Server aktualisieren: `READ2ME_IMAGE` in `.env` auf die neue Version setzen,
+   dann `docker compose pull && docker compose up -d`.

@@ -1,5 +1,6 @@
-# Stufe 1: Frontend bauen
-FROM node:24-slim AS frontend
+# Stufe 1: Frontend bauen. Das JavaScript hängt nicht von der Architektur ab,
+# also wird es nur auf dem Build-Host gebaut und nicht unter Emulation.
+FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
