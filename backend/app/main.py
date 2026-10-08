@@ -1,12 +1,15 @@
 """FastAPI-Anwendung."""
 
+import logging
+import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from sqlmodel import Session as DbSession
 
 from app import invites, repository, rooms, sync
@@ -14,6 +17,10 @@ from app.api import books, login, sessions
 from app.auth import Db, not_found
 from app.config import get_settings
 from app.db import make_engine, run_migrations
+from app.limits import BodyLimit, RateLimit, RateLimiter
+from app.logging import RequestLog, configure_logging
+
+logger = logging.getLogger(__name__)
 
 # Im Docker-Image liegt hier das gebaute Frontend; lokal fehlt das Verzeichnis.
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -21,6 +28,7 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    configure_logging()
     # Fehlt eine Pflichtvariable, bricht der Start hier ab.
     settings = get_settings()
     run_migrations(settings.data_dir)
@@ -29,6 +37,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Der eine owner; jede Anfrage mit gültigem OWNER_TOKEN gehört zu ihm (auth.py).
         app.state.owner_id = repository.get_or_create_owner(db).id
     app.state.engine = engine
+    # Je Start ein leerer Zähler; die Rate Limits leben nur im Speicher.
+    app.state.rate_limiter = RateLimiter()
     rooms.start(engine)
     yield
     await rooms.stop()
@@ -37,6 +47,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="read2me", lifespan=lifespan)
 
+# Die zuletzt hinzugefügte Middleware läuft zuerst: Das Protokoll sieht jede Antwort, auch die
+# abgewiesenen, und die Rate Limits weisen ab, bevor der Body gelesen wird.
+app.add_middleware(BodyLimit)
+app.add_middleware(RateLimit)
+app.add_middleware(RequestLog)
+
 app.include_router(login.router)
 app.include_router(books.router)
 app.include_router(sessions.router)
@@ -44,8 +60,19 @@ app.include_router(sync.router)
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health(request: Request) -> JSONResponse:
+    try:
+        with request.app.state.engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        # Wirklich schreiben: os.access() kennt weder einen schreibgeschützten Mount noch
+        # die Sonderrechte von root.
+        with tempfile.TemporaryFile(dir=get_settings().data_dir):
+            pass
+    except Exception:
+        # Ohne Details in der Antwort: keine Pfade, keine Fehlermeldungen.
+        logger.error("health_failed", exc_info=True, extra={"event": "health_failed"})
+        return JSONResponse({"status": "error"}, status_code=503)
+    return JSONResponse({"status": "ok"})
 
 
 @app.get("/invite/{token}", include_in_schema=False)
