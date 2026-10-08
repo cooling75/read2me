@@ -1,0 +1,27 @@
+# Betrieb hinter einem vorhandenen Traefik. Alle Werte kommen aus .env.
+# Keine veröffentlichten Ports: erreichbar nur über das Netzwerk des Proxys.
+services:
+  read2me:
+    image: ${READ2ME_IMAGE:-read2me:local}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - read2me-data:${DATA_DIR}
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.read2me.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.read2me.entrypoints=${TRAEFIK_ENTRYPOINT}"
+      - "traefik.http.routers.read2me.tls.certresolver=${TRAEFIK_CERTRESOLVER}"
+      - "traefik.http.services.read2me.loadbalancer.server.port=8000"
+      - "traefik.docker.network=${PROXY_NETWORK}"
+
+volumes:
+  read2me-data:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK}

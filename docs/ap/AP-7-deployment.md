@@ -13,6 +13,7 @@ Die Anwendung läuft als einzelner Container hinter einem bereits vorhandenen Re
 - `Dockerfile`
 - `scripts/backup.sh`
 - `scripts/restore.sh`
+- `scripts/tests/test_deploy.py`
 - `docs/betrieb.md`
 
 ## Dateien, die unverändert bleiben
@@ -24,7 +25,9 @@ Die Anwendung läuft als einzelner Container hinter einem bereits vorhandenen Re
 
 `docker-compose.yml` mit genau einem Dienst `read2me`. Kein eigener Proxy,
 keine veröffentlichten Ports — der Container ist nur über das Netzwerk des
-Proxys erreichbar. Das Datenverzeichnis liegt als benanntes Volume vor.
+Proxys erreichbar. Das Datenverzeichnis liegt als benanntes Volume vor. Nach
+einem Neustart des Servers startet der Dienst von selbst wieder
+(`restart: unless-stopped`).
 
 Der Dienst hat `image: ${READ2ME_IMAGE:-read2me:local}` und `build: .`. Der
 Server zieht das fertige Release-Image aus der Registry (AP-12) und
@@ -105,6 +108,7 @@ spielt ein Archiv zurück.
 
 - [ ] Hinter einem laufenden Traefik führt `docker compose up -d` zu einer erreichbaren HTTPS-Adresse unter `DOMAIN`
 - [ ] `docker compose ps` zeigt für `read2me` keine Port-Zuordnung auf dem Host
+- [ ] `docker compose config` zeigt für `read2me` die Regel `restart: unless-stopped`
 - [ ] Eine WebSocket-Verbindung durch Traefik bleibt fünf Minuten ohne jede Nachricht bestehen
 - [ ] Das `Dockerfile` startet Uvicorn mit `--proxy-headers`, `--forwarded-allow-ips`, `--ws-ping-interval 20` und `--no-access-log`
 - [ ] Wiederherstellung aus dem Archiv ergibt denselben Datenstand
