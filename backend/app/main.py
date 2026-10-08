@@ -5,11 +5,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session as DbSession
 
-from app import repository
-from app.api import books, login
+from app import invites, repository
+from app.api import books, login, sessions
+from app.auth import Db, not_found
 from app.config import get_settings
 from app.db import make_engine, run_migrations
 
@@ -35,11 +37,22 @@ app = FastAPI(title="read2me", lifespan=lifespan)
 
 app.include_router(login.router)
 app.include_router(books.router)
+app.include_router(sessions.router)
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/invite/{token}", include_in_schema=False)
+def invite_page(token: str, db: Db) -> FileResponse:
+    """Die Leseansicht; Sitzung, Buch und Rolle holt sie sich über GET /api/invite."""
+    index = STATIC_DIR / "index.html"
+    # Erst nach dem Frontend sehen, damit `redeemed_at` nur einen erfolgreichen Aufruf zählt.
+    if not index.is_file() or not isinstance(invites.redeem_token(db, token), invites.Access):
+        raise not_found()
+    return FileResponse(index, media_type="text/html")
 
 
 # Muss als Letztes stehen: der Mount auf "/" verdeckt alle danach

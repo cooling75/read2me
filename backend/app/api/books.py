@@ -1,4 +1,7 @@
-"""Bücher, Seiten und Bildauslieferung für den Owner."""
+"""Bücher, Seiten und Bildauslieferung für den Owner.
+
+Buch und Bilder liefern auch an einen Sitzungstoken, aber nur für das Buch seiner Sitzung.
+"""
 
 import os
 import threading
@@ -11,9 +14,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session as DbSession
 
-from app import images
+from app import images, invites
 from app import repository as repo
-from app.auth import Db, OwnerId, not_found
+from app.auth import BookOwnerId, Db, OwnerId, not_found
 from app.config import get_settings
 from app.models import Book
 from app.repository import NewPage
@@ -110,7 +113,7 @@ def create_book(body: BookCreate, owner_id: OwnerId, db: Db) -> BookOut:
 
 
 @router.get("/api/books/{book_id}")
-def get_book(book_id: str, owner_id: OwnerId, db: Db) -> BookWithPagesOut:
+def get_book(book_id: str, owner_id: BookOwnerId, db: Db) -> BookWithPagesOut:
     book = repo.get_book(db, owner_id, book_id)
     if book is None:
         raise not_found()
@@ -120,6 +123,9 @@ def get_book(book_id: str, owner_id: OwnerId, db: Db) -> BookWithPagesOut:
 @router.delete("/api/books/{book_id}", status_code=204)
 def delete_book(book_id: str, owner_id: OwnerId, db: Db) -> None:
     with _write_lock:
+        # Vorher schließen: Danach weist die Prüfung jeden Token dieser Sitzungen ab.
+        for session in repo.list_open_sessions(db, owner_id, book_id):
+            invites.close_session(db, owner_id, session.id)
         if not repo.delete_book(db, owner_id, book_id):
             raise not_found()
         images.delete_book_dir(images.book_dir(get_settings().data_dir, book_id))
@@ -195,7 +201,7 @@ def update_page(page_id: str, body: PageTexts, owner_id: OwnerId, db: Db) -> Pag
 
 
 @router.get("/media/books/{book_id}/{index:int}_{width:int}.webp")
-def media(book_id: str, index: int, width: int, owner_id: OwnerId, db: Db) -> FileResponse:
+def media(book_id: str, index: int, width: int, owner_id: BookOwnerId, db: Db) -> FileResponse:
     book = repo.get_book(db, owner_id, book_id)
     if book is None or width not in images.WIDTHS:
         raise not_found()

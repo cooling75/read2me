@@ -5,9 +5,11 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+DEFAULT_INVITE_TTL_HOURS = 4
+
 
 class ConfigError(RuntimeError):
-    """Eine Pflichtvariable fehlt."""
+    """Eine Pflichtvariable fehlt oder eine Variable hat einen ungültigen Wert."""
 
 
 @dataclass(frozen=True)
@@ -16,6 +18,7 @@ class Settings:
     owner_token: str = field(repr=False)
     data_dir: Path
     base_url: str
+    invite_ttl_hours: int
 
 
 def _required(name: str) -> str:
@@ -25,11 +28,25 @@ def _required(name: str) -> str:
     return value
 
 
+def _positive_int(name: str, default: int) -> int:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    try:
+        number = int(value)
+    except ValueError:
+        number = 0
+    if number < 1:
+        raise ConfigError(f"{name} muss eine ganze Zahl größer 0 sein")
+    return number
+
+
 def load_settings() -> Settings:
     return Settings(
         owner_token=_required("OWNER_TOKEN"),
         data_dir=Path(os.environ.get("DATA_DIR") or "./data"),
         base_url=_required("BASE_URL"),
+        invite_ttl_hours=_positive_int("INVITE_TTL_HOURS", DEFAULT_INVITE_TTL_HOURS),
     )
 
 
