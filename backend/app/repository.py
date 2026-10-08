@@ -251,6 +251,11 @@ def add_events(db: DbSession, events: Sequence[Event]) -> None:
     db.commit()
 
 
+def list_event_session_ids(db: DbSession) -> list[str]:
+    """Die Sitzungen, zu denen es Ereignisse gibt (AP-9, Auswertung)."""
+    return list(db.exec(select(col(Event.session_id)).distinct()))
+
+
 def list_events(db: DbSession, session_id: str) -> list[Event]:
     statement = select(Event).where(Event.session_id == session_id).order_by(col(Event.id))
     return list(db.exec(statement))

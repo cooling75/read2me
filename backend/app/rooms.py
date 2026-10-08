@@ -4,6 +4,11 @@ Ein Raum entsteht beim ersten `join` und verfällt 60 Sekunden nach dem letzten
 Verlassen. Die aktuelle Seite geht höchstens alle 5 Sekunden in die Datenbank und
 einmal beim Schließen des Raums.
 
+Hier entstehen auch die Ereignisse für `events.py`: `session_start` mit dem Raum,
+`session_end`, wenn er verfällt oder die Sitzung geschlossen wird, außerdem `page_turn`
+und `disconnect`. Beim Herunterfahren entsteht kein `session_end`: Die Sitzung läuft
+weiter, die Clients verbinden sich neu.
+
 Alles hier läuft in der Ereignisschleife der Anwendung. Nur `close_session` darf aus
 einem anderen Thread kommen, etwa aus einem HTTP-Endpunkt.
 """
@@ -19,6 +24,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session as DbSession
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
+from app import events
 from app import repository as repo
 from app.models import Session
 
@@ -84,6 +90,7 @@ class Rooms:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
         self._loop = asyncio.get_running_loop()
+        self._events = events.EventLog(engine)
         self._rooms: dict[str, Room] = {}
         # Sitzungen, die seit dem Start geschlossen wurden. Ein join, dessen Prüfung die
         # Sitzung noch offen sah, darf danach keinen neuen Raum mehr anlegen.
@@ -112,6 +119,7 @@ class Rooms:
                 saved_page=session.current_page,
             )
             self._rooms[session.id] = room
+            self._events.record(session.id, events.SESSION_START)
         # Seiten können hinzukommen, solange die Sitzung läuft.
         room.page_count = page_count
         if room.expiry_task is not None:
@@ -122,14 +130,19 @@ class Rooms:
         await self._send_state(room)
         return client
 
-    async def leave(self, client: Client) -> None:
-        """Ein Client verlässt den Raum, geordnet oder durch Abbruch. Mehrfach ohne Wirkung."""
+    async def leave(self, client: Client, *, orderly: bool = False) -> None:
+        """Ein Client verlässt den Raum. Mehrfach ohne Wirkung.
+
+        `orderly` heißt: Er hat `bye` geschickt. Sonst ist es ein Abbruch (`disconnect`).
+        """
         room = client.room
         if client not in room.clients:
             return
         room.clients.remove(client)
         if room.closed:
             return
+        if not orderly:
+            self._events.record(room.session_id, events.DISCONNECT)
         if not room.clients:
             room.expiry_task = self._spawn(self._expire(room))
             return
@@ -143,6 +156,7 @@ class Rooms:
         if not 0 <= page < room.page_count:
             return False
         room.page = page
+        self._events.record(room.session_id, events.PAGE_TURN)
         self._schedule_save(room)
         await self._send_state(room)
         return True
@@ -162,6 +176,7 @@ class Rooms:
         room = self._rooms.pop(session_id, None)
         if room is None:
             return
+        self._events.record(room.session_id, events.SESSION_END)
         self._discard(room)
         async with room.send_lock:
             clients, room.clients = room.clients, []
@@ -184,6 +199,7 @@ class Rooms:
             self._discard(room)
             await self._save(room)
         await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self._events.stop()
 
     async def _send_state(self, room: Room) -> None:
         async with room.send_lock:
@@ -197,6 +213,7 @@ class Rooms:
         room.expiry_task = None
         if self._rooms.get(room.session_id) is room:
             del self._rooms[room.session_id]
+            self._events.record(room.session_id, events.SESSION_END)
         self._discard(room)
         await self._save(room)
 

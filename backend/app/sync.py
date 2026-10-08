@@ -160,7 +160,7 @@ async def _serve(client: rooms.Client, registry: rooms.Rooms) -> None:
             case Wave():
                 await registry.relay(client, {"type": "wave"})
             case Bye():
-                await registry.leave(client)
+                await registry.leave(client, orderly=True)
                 await rooms.close(websocket)
                 return
             case _:
