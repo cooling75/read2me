@@ -65,7 +65,12 @@ class EventLog:
                 await run_in_threadpool(self._write, batch)
             except Exception:
                 # Das Protokoll darf den Sync nicht stören; dieser Stapel geht verloren.
-                logger.error("event_write_failed count=%d", len(batch), exc_info=True)
+                logger.error(
+                    "event_write_failed count=%d",
+                    len(batch),
+                    exc_info=True,
+                    extra={"event": "event_write_failed"},
+                )
 
     async def stop(self) -> None:
         """Beim Beenden der Anwendung: den Rest schreiben. Danach nimmt das Protokoll nichts an."""

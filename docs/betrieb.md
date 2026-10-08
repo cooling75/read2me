@@ -73,7 +73,16 @@ folgt mit AP-8.
 ## 3. Andere Reverse Proxys
 
 Der Proxy muss für `/ws/` WebSocket-Verbindungen durchreichen und den Header
-`X-Forwarded-For` setzen. Die Anwendung nutzt ihn für die Client-Adresse.
+`X-Forwarded-For` setzen. Die Anwendung nutzt ihn für die Client-Adresse,
+etwa für die Rate Limits.
+
+Wichtig: Der Proxy muss den Header **ersetzen**, nicht ergänzen. Mit
+`FORWARDED_ALLOW_IPS=*` nimmt Uvicorn den ersten Eintrag. Hängt der Proxy die
+Client-Adresse nur an einen mitgeschickten Header an, bestimmt der Client
+diesen ersten Eintrag selbst und umgeht so die Rate Limits. Traefik verwirft
+mitgeschickte `X-Forwarded-*`-Header in der Grundeinstellung; dabei bleiben,
+also `forwardedHeaders.insecure` nicht einschalten.
+
 Für nginx genügt dieser Block:
 
 ```nginx
@@ -82,14 +91,15 @@ location /ws/ {
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
 }
 ```
 
 Der Server sendet alle 20 Sekunden einen WebSocket-Ping. Damit bleibt die
 Verbindung auch über das Standard-Zeitlimit von nginx hinaus offen. Alle
 übrigen Pfade leitet der Proxy wie gewohnt weiter, ebenfalls mit
-`X-Forwarded-For`.
+`proxy_set_header X-Forwarded-For $remote_addr;`, nie mit
+`$proxy_add_x_forwarded_for`.
 
 ## 4. Ohne eigenen Proxy
 
