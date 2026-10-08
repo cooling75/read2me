@@ -20,7 +20,7 @@ unter `https://vorlesen.example.org`.
 | [AP-3](docs/ap/AP-3-import-frontend.md) | Buch-Import im Frontend | erledigt (`19fa8dd`); offen: 20 Seiten auf dem Telefon in unter fünf Minuten, von dir zu prüfen |
 | [AP-4](docs/ap/AP-4-sync.md) | Sync-Server | erledigt (`91ec0b4`) |
 | [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | erledigt (`4367b66`) |
-| [AP-6](docs/ap/AP-6-leseansichten.md) | Leseansichten | offen |
+| [AP-6](docs/ap/AP-6-leseansichten.md) | Leseansichten | erledigt (`3e1ada7`) |
 | [AP-7](docs/ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | erledigt (`8ed67cb`); auf dem Server offen: HTTPS, WebSocket durch Traefik |
 | [AP-8](docs/ap/AP-8-betrieb.md) | Betriebsminimum | erledigt (`c16e632`) |
 | [AP-9](docs/ap/AP-9-protokoll.md) | Ereignisprotokoll | erledigt (`4174a78`) |
