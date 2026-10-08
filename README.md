@@ -22,11 +22,11 @@ unter `https://vorlesen.example.org`.
 | [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | erledigt (`4367b66`) |
 | [AP-6](docs/ap/AP-6-leseansichten.md) | Leseansichten | offen |
 | [AP-7](docs/ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | erledigt (`8ed67cb`); auf dem Server offen: HTTPS, WebSocket durch Traefik |
-| [AP-8](docs/ap/AP-8-betrieb.md) | Betriebsminimum | offen |
-| [AP-9](docs/ap/AP-9-protokoll.md) | Ereignisprotokoll | offen |
+| [AP-8](docs/ap/AP-8-betrieb.md) | Betriebsminimum | erledigt (`c16e632`) |
+| [AP-9](docs/ap/AP-9-protokoll.md) | Ereignisprotokoll | erledigt (`4174a78`) |
 | [AP-10](docs/ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
 | [AP-11](docs/ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
-| [AP-12](docs/ap/AP-12-ci-releases.md) | CI und Releases | offen |
+| [AP-12](docs/ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); offen auf GitHub: erster CI-Lauf, Test-Tag `v0.0.1` |
 
 ## Zurückgestellt
 
