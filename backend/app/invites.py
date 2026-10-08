@@ -13,6 +13,7 @@ from typing import Literal
 from sqlmodel import Session as DbSession
 
 from app import repository as repo
+from app import rooms
 from app.config import get_settings
 from app.models import Session, utcnow
 
@@ -60,13 +61,15 @@ def create_session(db: DbSession, owner_id: str, book_id: str) -> NewSession | N
     return NewSession(session, reader_token=tokens[READER], listener_token=tokens[LISTENER])
 
 
-def check_token(db: DbSession, token: str) -> Access | TokenError:
+def check_token(db: DbSession, token: str, session_id: str | None = None) -> Access | TokenError:
     """Die Prüffunktion für jede Stelle, die einen Sitzungstoken annimmt.
 
     Ein Token ist nicht einmalig: Er gilt bis `expires_at`, solange die Sitzung offen ist.
+    Mit `session_id` ist ein Token einer anderen Sitzung `invalid_token`, auch wenn er
+    abgelaufen ist oder seine Sitzung geschlossen.
     """
     invite = repo.get_invite(db, hash_token(token))
-    if invite is None:
+    if invite is None or (session_id is not None and invite.session_id != session_id):
         return "invalid_token"
     session = repo.get_session(db, invite.session_id)
     if session is None:
@@ -92,6 +95,7 @@ def redeem_token(db: DbSession, token: str) -> Access | TokenError:
 def close_session(db: DbSession, owner_id: str, session_id: str) -> bool:
     """Schließt eine Sitzung des owners; danach weist `check_token` jeden ihrer Token ab.
 
+    Verbundene Clients erhalten `bye` mit `session_closed` und werden getrennt.
     Sitzung und Einladungen bleiben als Datensätze stehen. Eine bereits geschlossene
     Sitzung behält ihr `closed_at`. False, wenn die Sitzung dem owner nicht gehört.
     """
@@ -99,4 +103,5 @@ def close_session(db: DbSession, owner_id: str, session_id: str) -> bool:
     if session is None or session.owner_id != owner_id:
         return False
     repo.close_session(db, session.id)
+    rooms.close_session(session.id)
     return True

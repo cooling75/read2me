@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session as DbSession
 
-from app import invites, repository
+from app import invites, repository, rooms, sync
 from app.api import books, login, sessions
 from app.auth import Db, not_found
 from app.config import get_settings
@@ -29,7 +29,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Der eine owner; jede Anfrage mit gültigem OWNER_TOKEN gehört zu ihm (auth.py).
         app.state.owner_id = repository.get_or_create_owner(db).id
     app.state.engine = engine
+    rooms.start(engine)
     yield
+    await rooms.stop()
     engine.dispose()
 
 
@@ -38,6 +40,7 @@ app = FastAPI(title="read2me", lifespan=lifespan)
 app.include_router(login.router)
 app.include_router(books.router)
 app.include_router(sessions.router)
+app.include_router(sync.router)
 
 
 @app.get("/health")
