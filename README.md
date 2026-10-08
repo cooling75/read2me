@@ -28,6 +28,16 @@ unter `https://vorlesen.example.org`.
 | [AP-11](docs/ap/AP-11-owner-bereich.md) | Owner-Bereich | offen |
 | [AP-12](docs/ap/AP-12-ci-releases.md) | CI und Releases | offen |
 
+## Zurückgestellt
+
+Ideen, die noch kein Paket haben:
+
+- **Farbprofil der Fotos:** AP-2 verwirft beim Umrechnen alle Metadaten und
+  damit auch das Farbprofil. Fotos im Display-P3-Farbraum, etwa vom iPhone,
+  wirken dadurch etwas blasser. Abhilfe: in `backend/app/images.py` vor dem
+  Verwerfen mit Pillow nach sRGB umrechnen (`ImageCms`, keine neue
+  Abhängigkeit). Braucht ein eigenes kleines Paket.
+
 ## Loslegen
 
 Voraussetzungen: `uv`, Node 24 und Docker.

@@ -158,6 +158,11 @@ Anmeldeprüfung. Ein Upload trägt damit höchstens drei Bilder in voller Größ
 | POST /api/books/{book_id}/pages | 201 | Buch mit Seiten |
 | PATCH /api/books/{book_id}/pages | 200 | Buch mit Seiten |
 | PATCH /api/pages/{page_id} | 200 | Seite |
+| POST /api/sessions | 201 | `{"session_id", "reader_url", "invite_url"}` |
+| POST /api/sessions/{session_id}/close | 204 | leer |
+| GET /api/invite | 200 | `{"session_id", "book_id", "role"}` |
+| POST /api/login | 204 | leer, setzt das Cookie |
+| POST /api/logout | 204 | leer, löscht das Cookie |
 
 Buch: `{"id", "title", "page_count", "created_at"}`, ohne `owner_id`.
 Buch mit Seiten: zusätzlich `"pages"`, eine Liste von Seiten, nach `index`
