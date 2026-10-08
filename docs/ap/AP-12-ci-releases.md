@@ -36,7 +36,7 @@ Job, der es braucht: `packages: write` für das Image, `contents: write` für da
 Release.
 
 `ci.yml` läuft bei jedem Push auf `main`, bei jedem Pull Request gegen `main`
-und als wiederverwendbarer Workflow (`workflow_call`). Drei Jobs:
+und als wiederverwendbarer Workflow (`workflow_call`). Vier Jobs:
 
 - `backend`: in `backend/` `uv sync --frozen`, dann `uv run ruff check .`,
   `uv run mypy app`, `uv run pytest`.
@@ -46,6 +46,10 @@ und als wiederverwendbarer Workflow (`workflow_call`). Drei Jobs:
   für `OWNER_TOKEN` und `BASE_URL` und wartet höchstens 30 Sekunden darauf,
   dass `GET /health` `{"status": "ok"}` liefert. Sonst schlägt der Job fehl.
   Veröffentlicht wird hier nichts.
+- `deploy`: die Betriebstests aus AP-7, im Projektverzeichnis
+  `python3 -m unittest discover -s scripts/tests` mit
+  `READ2ME_DOCKER_TESTS=1`. Sie prüfen Compose-Datei, `.env.example`,
+  Sicherung und Wiederherstellung und den laufenden Container.
 
 `release.yml` läuft nur bei Tags nach dem Muster `v[0-9]+.[0-9]+.[0-9]+`. Die
 Version kommt allein aus dem Tag; die Versionsfelder in `pyproject.toml` und
@@ -78,7 +82,7 @@ und nicht unter Emulation.
 
 ## Akzeptanzkriterien
 
-- [ ] Ein Push auf `main` und jeder Pull Request lösen `ci` aus; ein Fehler in ruff, mypy, pytest, Lint, Test, Build oder im Rauchtest macht den Lauf rot
+- [ ] Ein Push auf `main` und jeder Pull Request lösen `ci` aus; ein Fehler in ruff, mypy, pytest, Lint, Test, Build, im Rauchtest oder in den Betriebstests macht den Lauf rot
 - [ ] Der Rauchtest startet das gebaute Image und erhält von `/health` `{"status": "ok"}`
 - [ ] Ein Tag `vX.Y.Z` erzeugt das Image mit den Tags `X.Y.Z`, `X.Y` und `latest`, jeweils für `linux/amd64` und `linux/arm64`
 - [ ] Zum Tag entsteht ein GitHub-Release mit generierten Notizen, der Image-Adresse und den beiden Anhängen
