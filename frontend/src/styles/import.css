@@ -1,0 +1,269 @@
+/* Buch-Import: baut auf den Farben und Bedienelementen von home.css auf. */
+
+.import-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.import-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.import-fields > * {
+  min-width: 0;
+}
+
+.import-fields .btn.primary {
+  align-self: flex-start;
+}
+
+input[type="file"] {
+  padding: 6px;
+}
+
+input[type="file"]::file-selector-button {
+  min-height: 44px;
+  margin-right: 12px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+/* ---------- Vorschau-Raster ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.tile.dragging {
+  border-color: var(--lamp);
+  opacity: 0.8;
+}
+
+.tile-thumb {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: var(--ground-deep);
+}
+
+/* Das Bild liegt im festen Feld und bestimmt dessen Höhe nicht mit: Hoch- und Querformat
+   ergeben gleich große Kacheln, und jede Seite bleibt ganz zu sehen. */
+.tile-image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Der Griff liegt auf dem Bild. `touch-action: none` verhindert, dass der Finger beim
+   Ziehen die Seite scrollt; das Bild und die übrige Kachel scrollen weiter. */
+.tile-handle {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--ink);
+  background: rgba(10, 14, 28, 0.75);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tile.dragging .tile-handle {
+  cursor: grabbing;
+}
+
+.tile-number {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 28px;
+  padding: 2px 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #20180a;
+  text-align: center;
+  background: var(--lamp);
+  border-radius: 999px;
+}
+
+.tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+}
+
+.btn.icon {
+  width: 44px;
+  padding: 0;
+  font-size: 1.15rem;
+}
+
+@media (min-width: 560px) {
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+
+/* ---------- Fortschritt ---------- */
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--lamp);
+  border-radius: 14px;
+}
+
+.progress[hidden] {
+  display: none;
+}
+
+progress {
+  width: 100%;
+  height: 14px;
+  accent-color: var(--lamp);
+}
+
+/* ---------- Zuschnitt ---------- */
+
+.cropper {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
+  background: var(--ground);
+}
+
+.crop-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  /* Platz für die Griffe, die über die Bildecken hinausragen. */
+  padding: 22px;
+}
+
+/* Breite aus Seitenverhältnis und freier Höhe; so passt das Bild ohne Scrollen. */
+.crop-frame {
+  position: relative;
+  width: min(100%, calc((100vh - 200px) * var(--ratio, 1)));
+  width: min(100%, calc((100dvh - 200px) * var(--ratio, 1)));
+  line-height: 0;
+}
+
+.crop-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.crop-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.crop-shade,
+.crop-box {
+  position: absolute;
+}
+
+.crop-shade {
+  box-shadow: 0 0 0 100vmax rgba(10, 14, 28, 0.6);
+}
+
+.crop-box {
+  border: 2px solid var(--lamp);
+  cursor: move;
+  touch-action: none;
+}
+
+.crop-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.crop-handle::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  background: var(--lamp);
+  border-radius: 50%;
+}
+
+.crop-handle[data-handle="nw"] {
+  top: -24px;
+  left: -24px;
+}
+
+.crop-handle[data-handle="ne"] {
+  top: -24px;
+  right: -24px;
+  cursor: nesw-resize;
+}
+
+.crop-handle[data-handle="sw"] {
+  bottom: -24px;
+  left: -24px;
+  cursor: nesw-resize;
+}
+
+.crop-handle[data-handle="se"] {
+  right: -24px;
+  bottom: -24px;
+}

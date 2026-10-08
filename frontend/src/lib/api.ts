@@ -37,9 +37,17 @@ export interface CreatedSession {
   invite_url: string;
 }
 
-async function request(method: string, path: string, body?: unknown): Promise<Response> {
-  const init: RequestInit = { method };
-  if (body !== undefined) {
+async function request(
+  method: string,
+  path: string,
+  body?: unknown,
+  extra: RequestInit = {},
+): Promise<Response> {
+  const init: RequestInit = { ...extra, method };
+  if (body instanceof FormData) {
+    // Content-Type samt Trennzeichen setzt der Browser selbst.
+    init.body = body;
+  } else if (body !== undefined) {
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(body);
   }
@@ -69,8 +77,30 @@ export async function getBook(bookId: string): Promise<BookWithPages> {
   return (await response.json()) as BookWithPages;
 }
 
-export async function deleteBook(bookId: string): Promise<void> {
-  await request("DELETE", `/api/books/${encodeURIComponent(bookId)}`);
+export async function createBook(title: string): Promise<Book> {
+  const response = await request("POST", "/api/books", { title });
+  return (await response.json()) as Book;
+}
+
+/**
+ * Hängt die Bilder in der gegebenen Reihenfolge an das Buch an. Der Dateiname ist fest:
+ * Der Name der Originaldatei geht nicht an den Server.
+ */
+export async function uploadPages(bookId: string, images: Blob[]): Promise<BookWithPages> {
+  const form = new FormData();
+  for (const image of images) {
+    form.append("files", image, "page.jpg");
+  }
+  const response = await request("POST", `/api/books/${encodeURIComponent(bookId)}/pages`, form);
+  return (await response.json()) as BookWithPages;
+}
+
+/** `keepalive` lässt die Anfrage auch dann zu Ende laufen, wenn der Tab gerade schließt. */
+export async function deleteBook(
+  bookId: string,
+  options: { keepalive?: boolean } = {},
+): Promise<void> {
+  await request("DELETE", `/api/books/${encodeURIComponent(bookId)}`, undefined, options);
 }
 
 export async function updatePage(

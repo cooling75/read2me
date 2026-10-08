@@ -367,9 +367,6 @@ describe("Weiche in main.ts", () => {
   test("Adressen anderer Pakete zeigen noch den Platzhalter", () => {
     const root = newRoot();
 
-    route(root, { pathname: "/", hash: "#/import" });
-    expect(root.textContent).toBe("read2me");
-
     route(root, { pathname: "/invite/abc", hash: "" });
     expect(root.textContent).toBe("read2me");
   });
