@@ -16,7 +16,7 @@ unter `https://vorlesen.example.org`.
 | --- | --- | --- |
 | [AP-0](docs/ap/AP-0-geruest.md) | Repo-Gerüst | erledigt (`faaaba2`) |
 | [AP-1](docs/ap/AP-1-datenmodell.md) | Datenmodell und Migrationen | erledigt (`5bb8e6f`) |
-| [AP-2](docs/ap/AP-2-import-backend.md) | Buch-Import im Backend | offen |
+| [AP-2](docs/ap/AP-2-import-backend.md) | Buch-Import im Backend | erledigt (`60cd691`) |
 | [AP-3](docs/ap/AP-3-import-frontend.md) | Buch-Import im Frontend | offen |
 | [AP-4](docs/ap/AP-4-sync.md) | Sync-Server | offen |
 | [AP-5](docs/ap/AP-5-einladungen.md) | Einladungslinks | offen |
