@@ -24,7 +24,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-9](ap/AP-9-protokoll.md) | Ereignisprotokoll | erledigt (`4174a78`) |
 | [AP-10](ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
 | [AP-11](ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
-| [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün; offen: Test-Tag `v0.0.1` |
+| [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün, Test-Release `v0.0.1` durchgelaufen und wieder entfernt |
 
 ## Zurückgestellt
 
