@@ -37,6 +37,13 @@ Ideen, die noch kein Paket haben:
   wirken dadurch etwas blasser. Abhilfe: in `backend/app/images.py` vor dem
   Verwerfen mit Pillow nach sRGB umrechnen (`ImageCms`, keine neue
   Abhängigkeit). Braucht ein eigenes kleines Paket.
+- **Gemeinsame DOM-Hilfsfunktion:** `h()` steht doppelt in
+  `frontend/src/pages/home.ts` und `book.ts` (AP-11), weil kein Paket ein
+  `lib/dom.ts` vorsieht; AP-3 und AP-6 legen sie vermutlich noch einmal an.
+  Später in ein gemeinsames `frontend/src/lib/dom.ts` ziehen.
+- **Größe von WebSocket-Nachrichten:** Uvicorn nimmt Nachrichten bis 16 MiB
+  an, das Protokoll kennt nur winzige. Im `Dockerfile` mit `--ws-max-size`
+  auf einen kleinen Wert begrenzen, etwa 4096 Byte.
 
 ## Loslegen
 

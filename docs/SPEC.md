@@ -238,6 +238,24 @@ Regeln:
    Verbindung bleiben.
 10. Ein `bye` vom Client heißt: Er verlässt die Sitzung geordnet. Das zählt
     nicht als `disconnect`.
+11. `peers` zählt alle verbundenen Clients im Raum, den Empfänger
+    eingeschlossen. Jedes `join` und jedes Verlassen schickt `state` an alle.
+12. `point` und `wave` gehen an alle im Raum, den Absender eingeschlossen.
+    `wave` darf jede Rolle senden.
+13. Geprüft wird streng: Zusätzliche Felder, falsche Typen (`"4"`, `4.0`,
+    `true` statt einer Seitenzahl), Binärframes und unbekannte Typen sind
+    `malformed`. Vor `join` ist jede andere Nachricht `malformed`, außer `bye`,
+    das die Verbindung schließt. Ein zweites `join` ist `malformed` und ändert
+    die Rolle nicht. Ein `turn` oder `point` eines Zuhörers wird nach Regel 1
+    verworfen, bevor sein Inhalt geprüft wird; er bekommt kein `malformed`.
+14. Der Token wird nur bei `join` geprüft. Eine bestehende Verbindung bleibt
+    nach `expires_at` offen, bis sie abbricht oder die Sitzung geschlossen
+    wird. Ist das Buch beim `join` schon gelöscht, antwortet der Server mit
+    `session_closed`.
+15. Der Server schließt Verbindungen immer mit Code 1000. Ob der Client sich
+    neu verbindet, entscheidet allein die Nachricht davor (Regel 8). Fährt der
+    Server herunter, schließt er die Verbindungen ohne `bye`; die Clients
+    verbinden sich danach wieder.
 
 ## Fehlerkonventionen
 
