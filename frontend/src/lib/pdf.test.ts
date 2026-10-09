@@ -3,6 +3,7 @@ import {
   MAX_PDF_BYTES,
   PdfError,
   RENDER_WIDTH,
+  decoderSource,
   dropPageNumbers,
   extractText,
   formatParagraphs,
@@ -278,6 +279,8 @@ vi.mock("pdfjs-dist", () => {
 });
 
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "/assets/pdf.worker.test.mjs" }));
+vi.mock("pdfjs-dist/wasm/openjpeg.wasm?url", () => ({ default: "/assets/openjpeg.test.wasm" }));
+vi.mock("pdfjs-dist/wasm/jbig2.wasm?url", () => ({ default: "/assets/jbig2.test.wasm" }));
 
 function pdfFile(size = 10): File {
   return new File([new Uint8Array(size)], "scan.pdf", { type: "application/pdf" });
@@ -334,7 +337,28 @@ describe("openPdf", () => {
   test("getDocument bekommt keine Adresse für Schriften, CMaps oder anderes", async () => {
     await openPdf(pdfFile());
 
-    expect(Object.keys(pdfjs.options ?? {}).sort()).toEqual(["data", "isEvalSupported"]);
+    expect(Object.keys(pdfjs.options ?? {}).sort()).toEqual([
+      "BinaryDataFactory",
+      "data",
+      "isEvalSupported",
+    ]);
+  });
+
+  test("die Decoder für JPEG 2000 und JBIG2 kommen aus dem eigenen Build", async () => {
+    const fetched: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      fetched.push(String(input));
+      return new Response(new Uint8Array([0, 97, 115, 109]));
+    });
+    await openPdf(pdfFile());
+    const Source = pdfjs.options?.BinaryDataFactory as ReturnType<typeof decoderSource>;
+    const source = new Source();
+
+    const openjpeg = await source.fetch({ kind: "wasmUrl", filename: "openjpeg.wasm" });
+    await source.fetch({ kind: "wasmUrl", filename: "jbig2.wasm" });
+
+    expect(openjpeg).toEqual(new Uint8Array([0, 97, 115, 109]));
+    expect(fetched).toEqual(["/assets/openjpeg.test.wasm", "/assets/jbig2.test.wasm"]);
   });
 
   test("meldet die Seitenzahl", async () => {
@@ -471,5 +495,31 @@ describe("Rendern", () => {
     await pdf.render(2);
 
     expect(pdfjs.order).toEqual(["render 1", "cleanup 1", "render 2", "cleanup 2"]);
+  });
+});
+
+describe("decoderSource", () => {
+  const Source = decoderSource({ "openjpeg.wasm": "/assets/openjpeg.wasm" });
+
+  test("liefert nichts anderes: keine anderen Dateien, keine Schriften, keine CMaps", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const source = new Source();
+
+    for (const request of [
+      { kind: "wasmUrl", filename: "qcms_bg.wasm" },
+      { kind: "wasmUrl", filename: "toString" },
+      { kind: "standardFontDataUrl", filename: "FoxitSans.pfb" },
+      { kind: "cMapUrl", filename: "Adobe-Japan1-UCS2.bcmap" },
+      { kind: "cMapUrl", filename: "openjpeg.wasm" },
+    ]) {
+      await expect(source.fetch(request)).rejects.toThrow();
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("eine fehlgeschlagene Antwort wird zum Fehler", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 404 }));
+
+    await expect(new Source().fetch({ kind: "wasmUrl", filename: "openjpeg.wasm" })).rejects.toThrow();
   });
 });

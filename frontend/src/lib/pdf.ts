@@ -163,6 +163,27 @@ function isTextPiece(item: unknown): item is TextPiece {
 }
 
 /**
+ * Bezugsquelle für die Decoder von PDF.js. Scans von Bibliotheken sind oft in JPEG 2000 und
+ * JBIG2 gespeichert; ohne Decoder bleiben solche Seiten weiß. PDF.js fragt sie über
+ * `BinaryDataFactory` an, geliefert werden nur diese Dateien aus dem eigenen Build. Schriften
+ * und CMaps lädt read2me nicht; PDF.js weicht dann auf Systemschriften aus.
+ */
+export function decoderSource(urls: Readonly<Record<string, string>>) {
+  return class DecoderSource {
+    async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+      if (kind !== "wasmUrl" || !Object.hasOwn(urls, filename)) {
+        throw new Error(`${kind}: ${filename} wird nicht geladen`);
+      }
+      const response = await fetch(urls[filename]);
+      if (!response.ok) {
+        throw new Error(`${filename}: ${response.status}`);
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    }
+  };
+}
+
+/**
  * Öffnet ein PDF. Wirft `PdfError` bei einem Passwort, bei mehr als 200 MiB und bei
  * allem, was PDF.js nicht lesen kann.
  */
@@ -175,9 +196,11 @@ export async function openPdf(file: File): Promise<PdfDocument> {
   try {
     // Erst hier, nie beim Start: PDF.js und sein Worker sind eigene Teile des Builds und
     // kommen vom eigenen Server.
-    const [pdfjs, worker] = await Promise.all([
+    const [pdfjs, worker, openjpeg, jbig2] = await Promise.all([
       import("pdfjs-dist"),
       import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+      import("pdfjs-dist/wasm/openjpeg.wasm?url"),
+      import("pdfjs-dist/wasm/jbig2.wasm?url"),
     ]);
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
     // Keine Adressen für Schriften oder CMaps: PDF.js holt nichts von fremden Servern.
@@ -186,6 +209,10 @@ export async function openPdf(file: File): Promise<PdfDocument> {
     const options = {
       data: new Uint8Array(await file.arrayBuffer()),
       isEvalSupported: false,
+      BinaryDataFactory: decoderSource({
+        "openjpeg.wasm": openjpeg.default,
+        "jbig2.wasm": jbig2.default,
+      }),
     };
     task = pdfjs.getDocument(options);
     pdf = await task.promise;

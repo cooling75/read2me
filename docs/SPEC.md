@@ -255,6 +255,10 @@ einen eigenen Endpunkt gibt es nicht.
   CVE-2024-4367, mit der Option `isEvalSupported: false`. Es wird erst geladen,
   wenn jemand ein PDF wählt, und kommt samt Worker vom eigenen Server, nie von
   einem CDN. Beim Lesen eines PDFs geht kein Abruf an einen anderen Server.
+- Scans von Bibliotheken sind oft in JPEG 2000 und JBIG2 gespeichert. Die
+  Decoder dafür (`openjpeg.wasm`, `jbig2.wasm`) kommen aus dem eigenen Build;
+  PDF.js bekommt sie über die Option `BinaryDataFactory`. Schriften, CMaps und
+  Farbprofile lädt read2me nicht.
 - PDFs mit Passwort und PDFs über 200 MiB lehnt die Seite ab.
 - Jede Seite wird einzeln auf 1920 Pixel Breite gerendert, als JPEG mit
   Qualität 0,9 gespeichert und dem Import aus Fotos übergeben, in der
