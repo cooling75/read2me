@@ -138,7 +138,23 @@ class StaticFileTests(unittest.TestCase):
         text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("COPY backend/alembic.ini ./", text)
         self.assertIn("COPY backend/alembic ./alembic", text)
-        self.assertNotRegex(text, r"apt-get|apk add|pip install")
+        self.assertNotRegex(text, r"apk add|pip install")
+        # Einzige Systempakete: Tesseract mit deutschem Sprachpaket für die Texterkennung
+        # (AP-13), ohne empfohlene Zusatzpakete und ohne liegengebliebene Paketlisten.
+        installs = [
+            line.split("apt-get install", 1)[1]
+            for line in text.splitlines()
+            if "apt-get install" in line
+        ]
+        self.assertEqual(len(installs), 1)
+        packages = [
+            word
+            for word in installs[0].split()
+            if not word.startswith("-") and word not in {"\\", "&&"}
+        ]
+        self.assertEqual(packages, ["tesseract-ocr", "tesseract-ocr-deu"])
+        self.assertIn("--no-install-recommends", installs[0])
+        self.assertIn("rm -rf /var/lib/apt/lists/*", text)
 
 
 @unittest.skipUnless(shutil.which("docker"), "Docker-CLI fehlt")

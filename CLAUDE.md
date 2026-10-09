@@ -60,7 +60,8 @@ Diese Liste vor dem Commit eines Pakets durchgehen. Fällt ein Punkt durch:
 nicht committen, sondern beheben oder fragen.
 
 1. Laufen alle Akzeptanzkriterien als automatisierte Tests, und sind Tests,
-   Linter und Typprüfung grün?
+   Linter und Typprüfung grün? Gemeint sind alle Befehle unten, auch die
+   Betriebstests, nicht nur die des eigenen Bereichs.
 2. Wurden nur die im Paket genannten Dateien angefasst? `git diff --stat` zeigt
    das in einer Zeile.
 3. Wurde eine Abhängigkeit hinzugefügt? `git diff` auf `pyproject.toml` und
@@ -81,6 +82,10 @@ cd backend && uv run ruff check . && uv run mypy app
 # Frontend
 cd frontend && npm run dev
 cd frontend && npm test && npm run lint
+
+# Betriebstests (AP-7): Dockerfile, Compose, Sicherung; mit Docker auch Image und Container
+python3 -m unittest discover -s scripts/tests
+READ2ME_DOCKER_TESTS=1 python3 -m unittest discover -s scripts/tests
 
 # Ganzes System
 docker compose up --build
