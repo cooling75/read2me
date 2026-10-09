@@ -1,7 +1,7 @@
 import "../styles/home.css";
 import "../styles/import.css";
-import { ApiError, createBook, deleteBook, listBooks, uploadPages } from "../lib/api";
-import type { Book } from "../lib/api";
+import { ApiError, createBook, deleteBook, listBooks, updatePage, uploadPages } from "../lib/api";
+import type { Book, BookWithPages } from "../lib/api";
 import {
   FULL_CROP,
   THUMB_LIMIT,
@@ -13,6 +13,8 @@ import {
   unedited,
 } from "../lib/crop";
 import type { Edit, Handle, Size, Thumbnail } from "../lib/crop";
+import { MAX_PDF_BYTES, PdfError, openPdf } from "../lib/pdf";
+import type { PdfDocument } from "../lib/pdf";
 
 /** Stapelgröße nach docs/ap/AP-3; drei Bilder in voller Größe passen in die 50 MiB je Anfrage. */
 const BATCH_SIZE = 3;
@@ -55,6 +57,8 @@ function h<K extends keyof HTMLElementTagNameMap>(
 
 interface Item {
   file: File;
+  /** Vorlesetext aus dem PDF; bleibt an der Seite, bis sie hochgeladen oder entfernt wird. */
+  text: string | null;
   thumb: Thumbnail;
   edit: Edit;
   tile: HTMLLIElement;
@@ -64,6 +68,32 @@ interface Item {
   rotate: HTMLButtonElement;
   remove: HTMLButtonElement;
   preview: HTMLCanvasElement | null;
+}
+
+function describePdfFailure(error: unknown): string {
+  if (error instanceof PdfError && error.reason === "password") {
+    return "Das PDF ist mit einem Passwort geschützt. Das kann read2me nicht öffnen.";
+  }
+  if (error instanceof PdfError && error.reason === "too-large") {
+    return `Das PDF ist größer als ${MAX_PDF_BYTES / 1024 / 1024} MiB.`;
+  }
+  return "Das PDF ließ sich nicht lesen.";
+}
+
+/** Eine Zahl aus einem Eingabefeld; `fallback`, wenn das Feld leer oder keine Zahl ist. */
+function numberOr(value: string, fallback: number): number {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+/**
+ * Der Bereich „Seiten von … bis …“ nach „Lange Werke“ (docs/SPEC.md): zwischen 1 und der
+ * Seitenzahl des Werks, höchstens `space` Seiten.
+ */
+function clampRange(count: number, space: number, from: number, to: number): [number, number] {
+  const first = Math.min(Math.max(from, 1), count);
+  const last = Math.min(Math.max(to, first), count, first + space - 1);
+  return [first, last];
 }
 
 function describeFailure(error: unknown): string {
@@ -107,6 +137,35 @@ export function mount(root: HTMLElement): void {
     accept: "image/*",
     multiple: "",
   });
+  const pdfInput = h("input", {
+    id: "book-pdf",
+    type: "file",
+    name: "pdf",
+    accept: "application/pdf",
+  });
+  const pdfStatus = h("p", { class: "pdf-status", "aria-live": "polite" });
+  // Der Bereich „Seiten von … bis …“ gilt nach „Lange Werke“ auch für den Import über einen
+  // Link (AP-14); er kennt nur Seitenzahl und freien Platz, nichts vom PDF.
+  const rangeFrom = h("input", { id: "pdf-from", type: "number", inputmode: "numeric", step: "1" });
+  const rangeTo = h("input", { id: "pdf-to", type: "number", inputmode: "numeric", step: "1" });
+  const range = h(
+    "div",
+    { class: "pdf-range" },
+    h("label", { for: "pdf-from" }, "Seiten von"),
+    rangeFrom,
+    h("label", { for: "pdf-to" }, "bis"),
+    rangeTo,
+  );
+  const pdfText = h("input", { id: "pdf-text", type: "checkbox", checked: "" });
+  const pdfTextOption = h(
+    "label",
+    { class: "pdf-option", for: "pdf-text" },
+    pdfText,
+    "Text aus dem PDF als Vorlesetext übernehmen",
+  );
+  const take = h("button", { type: "button", class: "btn primary" }, "Übernehmen");
+  const pdfPanel = h("div", { class: "pdf-panel" }, pdfStatus, range, pdfTextOption, take);
+  pdfPanel.hidden = true;
   const summary = h("p", { class: "hint", role: "status" });
   const tiles = h("ol", { class: "tiles" });
   const error = h("p", { class: "error", role: "alert" });
@@ -116,6 +175,8 @@ export function mount(root: HTMLElement): void {
     { class: "import-fields" },
     h("div", {}, h("label", { for: "book-title" }, "Titel"), title),
     h("div", {}, h("label", { for: "book-files" }, "Fotos der Seiten"), files),
+    h("div", {}, h("label", { for: "book-pdf" }, "Aus einem PDF"), pdfInput),
+    pdfPanel,
     summary,
     tiles,
     submit,
@@ -129,7 +190,62 @@ export function mount(root: HTMLElement): void {
 
   const form = h("form", { class: "import-form" }, fields, error, progressBox);
 
+  let pdf: { doc: PdfDocument; hasText: boolean } | null = null;
+
+  /** Was gerade übernommen wird, sperrt die Eingabefelder. */
+  function setBusy(on: boolean): void {
+    preparing = on;
+    files.disabled = on;
+    pdfInput.disabled = on;
+    take.disabled = on;
+    submit.disabled = on;
+  }
+
+  /** Welche Seiten des PDFs gewählt sind, ab 1. */
+  function selectedRange(): [number, number] {
+    const count = pdf?.doc.pageCount ?? 0;
+    const space = MAX_PAGES - items.length;
+    if (count <= space) {
+      return [1, count];
+    }
+    return clampRange(
+      count,
+      space,
+      numberOr(rangeFrom.value, 1),
+      numberOr(rangeTo.value, space),
+    );
+  }
+
+  /** Zeigt den Bereich nur, wenn das PDF nicht ganz hineinpasst; das Feld folgt dem freien Platz. */
+  function refreshRange(): void {
+    if (pdf === null) {
+      return;
+    }
+    const count = pdf.doc.pageCount;
+    const space = MAX_PAGES - items.length;
+    const pages = `Das PDF hat ${count} ${count === 1 ? "Seite" : "Seiten"}.`;
+    range.hidden = count <= space;
+    take.disabled = preparing || space <= 0;
+    if (space <= 0) {
+      pdfStatus.textContent = `${pages} Das Buch hat schon ${MAX_PAGES} Seiten.`;
+      return;
+    }
+    if (count <= space) {
+      pdfStatus.textContent = pages;
+      return;
+    }
+    const [first, last] = selectedRange();
+    rangeFrom.min = "1";
+    rangeFrom.max = String(count);
+    rangeTo.min = String(first);
+    rangeTo.max = String(Math.min(count, first + space - 1));
+    rangeFrom.value = String(first);
+    rangeTo.value = String(last);
+    pdfStatus.textContent = `${pages} Im Buch ist noch Platz für ${space}. Bitte den Bereich wählen.`;
+  }
+
   function refreshSummary(): void {
+    refreshRange();
     if (preparing) {
       return;
     }
@@ -403,7 +519,7 @@ export function mount(root: HTMLElement): void {
 
   // ---------- Kacheln ----------
 
-  function addItem(file: File, thumb: Thumbnail): void {
+  function addItem(file: File, thumb: Thumbnail, text: string | null): void {
     const number = h("span", { class: "tile-number" });
     const handle = h("button", { type: "button", class: "tile-handle", title: "Ziehen" }, "⠿");
     const crop = h("button", { type: "button", class: "btn icon", title: "Zuschneiden" }, "✂");
@@ -417,6 +533,7 @@ export function mount(root: HTMLElement): void {
     );
     const item: Item = {
       file,
+      text,
       thumb,
       edit: unedited(),
       tile,
@@ -458,10 +575,9 @@ export function mount(root: HTMLElement): void {
     renumber();
   }
 
-  async function addFiles(chosen: File[]): Promise<void> {
-    preparing = true;
-    files.disabled = true;
-    submit.disabled = true;
+  /** `texts` gehören index-weise zu `chosen`; ohne Eintrag hat die Seite keinen Text. */
+  async function addFiles(chosen: File[], texts: (string | null)[] = []): Promise<void> {
+    setBusy(true);
     error.textContent = "";
     let unreadable = 0;
     let skipped = 0;
@@ -476,14 +592,12 @@ export function mount(root: HTMLElement): void {
         if (!active()) {
           return;
         }
-        addItem(file, thumb);
+        addItem(file, thumb, texts[index] ?? null);
       } catch {
         unreadable += 1;
       }
     }
-    preparing = false;
-    files.disabled = false;
-    submit.disabled = false;
+    setBusy(false);
     const notes: string[] = [];
     if (unreadable > 0) {
       notes.push(
@@ -512,6 +626,118 @@ export function mount(root: HTMLElement): void {
     }
   });
 
+  // ---------- PDF ----------
+
+  async function closePdf(): Promise<void> {
+    const open = pdf;
+    pdf = null;
+    pdfPanel.hidden = true;
+    await open?.doc.destroy().catch(() => undefined);
+  }
+
+  async function openChosenPdf(file: File): Promise<void> {
+    setBusy(true);
+    error.textContent = "";
+    summary.textContent = "Das PDF wird geöffnet …";
+    await closePdf();
+    let doc: PdfDocument;
+    try {
+      doc = await openPdf(file);
+    } catch (cause) {
+      if (active()) {
+        setBusy(false);
+        error.textContent = describePdfFailure(cause);
+        refreshSummary();
+      }
+      return;
+    }
+    if (!active()) {
+      void doc.destroy();
+      return;
+    }
+    // Ob das PDF Text hat, entscheidet über die Checkbox; die Suche endet bei der ersten Seite mit Text.
+    let hasText = false;
+    for (let number = 1; number <= doc.pageCount && !hasText && active(); number += 1) {
+      summary.textContent = `Seite ${number} von ${doc.pageCount} wird auf Text geprüft …`;
+      try {
+        hasText = (await doc.text(number)) !== "";
+      } catch {
+        // Eine Seite, deren Text sich nicht lesen lässt, zählt als Seite ohne Text.
+      }
+    }
+    if (!active()) {
+      void doc.destroy();
+      return;
+    }
+    pdf = { doc, hasText };
+    pdfText.checked = true;
+    pdfTextOption.hidden = !hasText;
+    rangeFrom.value = "";
+    rangeTo.value = "";
+    pdfPanel.hidden = false;
+    setBusy(false);
+    refreshSummary();
+  }
+
+  async function takePdf(): Promise<void> {
+    const open = pdf;
+    if (open === null || preparing || uploading) {
+      return;
+    }
+    const [first, last] = selectedRange();
+    const total = last - first + 1;
+    const withText = open.hasText && pdfText.checked;
+    setBusy(true);
+    error.textContent = "";
+    const bar = h("progress", { max: String(total), value: "0" });
+    pdfStatus.after(bar);
+    const rendered: File[] = [];
+    const texts: (string | null)[] = [];
+    try {
+      for (let number = first; number <= last; number += 1) {
+        const done = number - first;
+        bar.value = done;
+        pdfStatus.textContent = `Seite ${done + 1} von ${total} wird aus dem PDF gelesen …`;
+        const image = await open.doc.render(number);
+        let text: string | null = null;
+        if (withText) {
+          try {
+            text = (await open.doc.text(number)) || null;
+          } catch {
+            // Ohne lesbaren Text bleibt die Seite ohne Vorlesetext.
+          }
+        }
+        if (!active()) {
+          return;
+        }
+        rendered.push(new File([image], `seite-${number}.jpg`, { type: "image/jpeg" }));
+        texts.push(text);
+      }
+    } catch {
+      bar.remove();
+      if (active()) {
+        setBusy(false);
+        error.textContent = "Eine Seite ließ sich nicht aus dem PDF lesen. Es wurde nichts übernommen.";
+        refreshSummary();
+      }
+      return;
+    }
+    bar.remove();
+    await closePdf();
+    await addFiles(rendered, texts);
+  }
+
+  pdfInput.addEventListener("change", () => {
+    const chosen = pdfInput.files?.[0];
+    pdfInput.value = "";
+    if (chosen !== undefined) {
+      void openChosenPdf(chosen);
+    }
+  });
+  take.addEventListener("click", () => void takePdf());
+  rangeFrom.addEventListener("change", refreshRange);
+  rangeTo.addEventListener("change", refreshRange);
+
   // ---------- Hochladen ----------
 
   function showProgress(done: number, total: number, next = 0): void {
@@ -533,6 +759,46 @@ export function mount(root: HTMLElement): void {
     cancel.disabled = false;
   }
 
+  /**
+   * Speichert die Texte aus dem PDF nacheinander. Die Seiten in der Antwort des letzten
+   * Stapels stehen in `index`-Reihenfolge und entsprechen den Einträgen des Editors.
+   * Gibt zurück, bei wie vielen Seiten der Text fehlt.
+   */
+  async function saveTexts(pages: Item[], latest: BookWithPages | null): Promise<number> {
+    const wanted = pages.flatMap((page, position) =>
+      page.text === null ? [] : [{ position, text: page.text }],
+    );
+    if (wanted.length === 0) {
+      return 0;
+    }
+    const stored = [...(latest?.pages ?? [])].sort((a, b) => a.index - b.index);
+    if (stored.length !== pages.length) {
+      return wanted.length;
+    }
+    let missing = 0;
+    for (const { position, text } of wanted) {
+      try {
+        await updatePage(stored[position].id, { text, question: null });
+      } catch {
+        missing += 1;
+      }
+    }
+    return missing;
+  }
+
+  /** Das Buch steht, nur Texte fehlen: Die Seite bleibt stehen und führt zum Buch. */
+  function showMissingTexts(bookId: string, missing: number): void {
+    error.replaceChildren(
+      missing === 1
+        ? "Das Buch ist angelegt, aber bei einer Seite fehlt der Text aus dem PDF. "
+        : `Das Buch ist angelegt, aber bei ${missing} Seiten fehlen die Texte aus dem PDF. `,
+      h("a", { href: `#/books/${encodeURIComponent(bookId)}` }, "Zum Buch"),
+    );
+    setUploading(false);
+    // Das Buch gibt es schon; ein zweites Hochladen würde es doppeln.
+    fields.disabled = true;
+  }
+
   async function upload(name: string): Promise<void> {
     const pages = [...items];
     const stopped = (): boolean => cancelled || !active();
@@ -542,6 +808,7 @@ export function mount(root: HTMLElement): void {
     showProgress(0, pages.length);
 
     let created: Book | null = null;
+    let latest: BookWithPages | null = null;
     let complete = false;
     let failure = "";
     // Schließt der Tab mitten im Hochladen, bleibt sonst ein halbes Buch zurück.
@@ -563,7 +830,7 @@ export function mount(root: HTMLElement): void {
         if (stopped()) {
           break;
         }
-        await uploadPages(created.id, images);
+        latest = await uploadPages(created.id, images);
         showProgress(start + batch.length, pages.length);
       }
       complete = !stopped();
@@ -573,6 +840,13 @@ export function mount(root: HTMLElement): void {
     window.removeEventListener("pagehide", abandon);
 
     if (complete && created !== null) {
+      const missing = await saveTexts(pages, latest);
+      if (missing > 0) {
+        if (active()) {
+          showMissingTexts(created.id, missing);
+        }
+        return;
+      }
       window.location.hash = `#/books/${encodeURIComponent(created.id)}`;
       return;
     }
@@ -606,7 +880,7 @@ export function mount(root: HTMLElement): void {
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (preparing || uploading) {
+    if (preparing || uploading || fields.disabled) {
       return;
     }
     const name = title.value.trim();

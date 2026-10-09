@@ -42,6 +42,69 @@ input[type="file"]::file-selector-button {
   cursor: pointer;
 }
 
+/* ---------- Import aus einem PDF ---------- */
+
+.pdf-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.pdf-panel[hidden],
+.pdf-range[hidden],
+.pdf-option[hidden] {
+  display: none;
+}
+
+/* Nicht `.hint`: Das ist in read.css ein fest stehendes Schild über dem Bild. */
+.pdf-status {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.pdf-panel > progress {
+  align-self: stretch;
+}
+
+.pdf-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.pdf-range label,
+.pdf-option {
+  margin: 0;
+}
+
+.pdf-range input {
+  width: 6rem;
+}
+
+.pdf-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.pdf-option input {
+  flex: none;
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  accent-color: var(--lamp);
+}
+
 /* ---------- Vorschau-Raster ---------- */
 
 .tiles {

@@ -106,6 +106,21 @@ unter „Fotos der Seiten“ die Fotos auswählen. Jede Seite lässt sich
 zuschneiden, drehen, entfernen und am Griff an eine andere Stelle ziehen.
 „Buch hochladen“ legt das Buch an. Ein Buch hat höchstens 60 Seiten.
 
+**Buch aus einem PDF.** Auf der Importseite unter „Aus einem PDF“ das PDF
+wählen, etwa den Scan einer Scanner-App oder das PDF einer Bibliothek. Die
+Seiten landen im selben Editor wie Fotos und lassen sich ebenso zuschneiden,
+drehen, entfernen und verschieben. Passt das PDF nicht ganz in ein Buch, gibt
+man den Bereich „Seiten von … bis …“ an. Enthält das PDF Text, steht dort ein
+Haken „Text aus dem PDF als Vorlesetext übernehmen“; der Text bleibt an seiner
+Seite. Das Lesen des PDFs geschieht im Browser, der Server bekommt nur die
+fertigen Bilder und Texte. PDFs mit Passwort und über 200 MiB nimmt read2me
+nicht an.
+
+*Tipp:* Die Scanner-Funktion des Telefons begradigt die Seiten. Am iPhone
+heißt sie „Dokumente scannen“ (in der Notizen- oder der Dateien-App), unter
+Android steht sie in Google Drive. Das ergibt schönere Bilder und eine bessere
+Texterkennung.
+
 **Texte und Fragen.** Bei einem Buch „Texte bearbeiten“ wählen, je Seite den
 Vorlesetext und die Mitmach-Frage eintragen und „Speichern“. Beides sieht nur,
 wer vorliest.

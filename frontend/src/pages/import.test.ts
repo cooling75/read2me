@@ -9,8 +9,19 @@ import {
   unedited,
 } from "../lib/crop";
 import type { Edit, Matrix } from "../lib/crop";
+import { PdfError } from "../lib/pdf";
+import type { PdfDocument } from "../lib/pdf";
 import { route } from "../main";
 import { mount } from "./import";
+
+// PDF.js bleibt draußen (jsdom hat kein Canvas): Die Tests ersetzen `openPdf` durch ein
+// Dokument, das sie selbst bauen. Der Rest von lib/pdf bleibt echt.
+const pdfMock = vi.hoisted(() => ({ open: null as ((file: File) => Promise<unknown>) | null }));
+
+vi.mock("../lib/pdf", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../lib/pdf")>();
+  return { ...original, openPdf: (file: File) => pdfMock.open!(file) };
+});
 
 // ---------- Ersatz für Canvas und Bildladen ----------
 //
@@ -46,7 +57,12 @@ class FakeImage {
   set src(value: string) {
     this.current = value;
     const file = urlFiles.get(value);
-    const size = file === undefined ? undefined : photoSizes.get(file);
+    // Die Seiten eines PDFs heißen seite-N.jpg und sind 1920 Pixel breit.
+    const size =
+      file === undefined
+        ? undefined
+        : (photoSizes.get(file) ??
+          (file.name.startsWith("seite-") ? { width: 1920, height: 2560 } : undefined));
     this.naturalWidth = size?.width ?? 0;
     this.naturalHeight = size?.height ?? 0;
     if (file !== undefined) {
@@ -179,6 +195,12 @@ function installServer(loggedIn = true) {
     calls: [] as Call[],
     uploads: [] as Upload[],
     nextBook: 1,
+    nextPage: 1,
+    /** Die Seiten je Buch, wie sie der Server in `index`-Reihenfolge zurückgibt. */
+    pages: {} as Record<string, { id: string; index: number }[]>,
+    patches: [] as { id: string; text: string | null; question: string | null }[],
+    /** Das wievielte PATCH scheitert; 0 heißt keines. */
+    failPatchAt: 0,
     failCreate: false,
     /** Der wievielte Upload scheitert; 0 heißt keiner. */
     failUploadAt: 0,
@@ -254,7 +276,30 @@ function installServer(loggedIn = true) {
           return json(server.failStatus, {});
         }
         book.page_count += sent.length;
-        return json(201, { ...book, pages: [] });
+        const stored = (server.pages[book.id] ??= []);
+        for (let n = 0; n < sent.length; n += 1) {
+          stored.push({ id: `seite-id-${server.nextPage++}`, index: stored.length });
+        }
+        return json(201, {
+          ...book,
+          pages: stored.map((page) => ({
+            ...page,
+            book_id: book.id,
+            width: 1920,
+            height: 2560,
+            text: null,
+            question: null,
+          })),
+        });
+      }
+      const patch = /^\/api\/pages\/([^/]+)$/.exec(path);
+      if (method === "PATCH" && patch !== null) {
+        const body = JSON.parse(init.body as string) as { text: string | null; question: string | null };
+        server.patches.push({ id: patch[1], ...body });
+        if (server.patches.length === server.failPatchAt) {
+          return json(500, {});
+        }
+        return json(200, { id: patch[1], ...body });
       }
       const target = /^\/api\/books\/([^/]+)$/.exec(path);
       if (method === "DELETE" && target !== null) {
@@ -1292,5 +1337,613 @@ describe("lib/crop", () => {
     expect([moved.width, moved.height]).toEqual([0.5, 0.4]);
     expect(adjustCrop(crop, "move", 5, 5)).toEqual({ x: 0.5, y: 0.6, width: 0.5, height: 0.4 });
     expect(adjustCrop(crop, "move", -5, -5)).toEqual({ x: 0, y: 0, width: 0.5, height: 0.4 });
+  });
+});
+
+// ---------- Import aus einem PDF ----------
+
+interface FakePdf extends PdfDocument {
+  rendered: number[];
+  textCalls: number[];
+  destroyed: number;
+  /** Hält `render` an, bis `release` aufgerufen wird. */
+  hold: Gate | null;
+}
+
+/** Ein PDF mit `pages` Seiten; `texts[n - 1]` ist der Text der Seite n, sonst keiner. */
+function fakePdf(pages: number, texts: Record<number, string> = {}): FakePdf {
+  const fake: FakePdf = {
+    pageCount: pages,
+    rendered: [],
+    textCalls: [],
+    destroyed: 0,
+    hold: null,
+    async render(number) {
+      fake.rendered.push(number);
+      await fake.hold?.promise;
+      return new Blob([`seite ${number}`], { type: "image/jpeg" });
+    },
+    async text(number) {
+      fake.textCalls.push(number);
+      return texts[number] ?? "";
+    },
+    async destroy() {
+      fake.destroyed += 1;
+    },
+  };
+  return fake;
+}
+
+function pdfInputOf(root: HTMLElement): HTMLInputElement {
+  return root.querySelector<HTMLInputElement>("#book-pdf")!;
+}
+
+function pdfPanel(root: HTMLElement): HTMLElement {
+  return root.querySelector<HTMLElement>(".pdf-panel")!;
+}
+
+/** Wählt ein PDF und wartet, bis die Seite mit dem Öffnen fertig ist. */
+async function choosePdf(root: HTMLElement, opened: FakePdf | Error): Promise<void> {
+  pdfMock.open = async () => {
+    if (opened instanceof Error) {
+      throw opened;
+    }
+    return opened;
+  };
+  const input = pdfInputOf(root);
+  Object.defineProperty(input, "files", {
+    value: [new File(["%PDF"], "Scan.pdf", { type: "application/pdf" })],
+    configurable: true,
+  });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() => expect(input.disabled).toBe(false));
+}
+
+async function takePdf(root: HTMLElement): Promise<void> {
+  buttonByText(root, "Übernehmen").click();
+  await vi.waitFor(() => expect(pdfInputOf(root).disabled).toBe(false));
+}
+
+function fieldOf(root: HTMLElement, id: string): HTMLInputElement {
+  return root.querySelector<HTMLInputElement>(`#${id}`)!;
+}
+
+function setField(input: HTMLInputElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function textOption(root: HTMLElement): HTMLElement {
+  return root.querySelector<HTMLElement>(".pdf-option")!;
+}
+
+describe("Aus einem PDF", () => {
+  beforeEach(() => {
+    pdfMock.open = null;
+  });
+
+  test("hat ein eigenes, beschriftetes Dateifeld nur für PDFs", async () => {
+    installServer();
+    const root = await openPage();
+
+    const input = pdfInputOf(root);
+    expect(input.accept).toBe("application/pdf");
+    expect(input.multiple).toBe(false);
+    expect(root.querySelector(`label[for="${input.id}"]`)).not.toBeNull();
+    expect(pdfPanel(root).hidden).toBe(true);
+  });
+
+  test("nach dem Wählen steht die Seitenzahl da, nichts wird vor „Übernehmen“ gerendert", async () => {
+    installServer();
+    const root = await openPage();
+    const pdf = fakePdf(5);
+
+    await choosePdf(root, pdf);
+
+    expect(pdfPanel(root).hidden).toBe(false);
+    expect(pdfPanel(root).textContent).toContain("Das PDF hat 5 Seiten.");
+    expect(pdf.rendered).toEqual([]);
+    expect(root.querySelectorAll(".tile")).toHaveLength(0);
+  });
+
+  test("die Seiten stehen im Editor in der Reihenfolge des PDFs", async () => {
+    installServer();
+    const root = await openPage();
+    const pdf = fakePdf(4);
+    await choosePdf(root, pdf);
+
+    await takePdf(root);
+
+    expect(pdf.rendered).toEqual([1, 2, 3, 4]);
+    expect(order(root)).toEqual(["seite-1.jpg", "seite-2.jpg", "seite-3.jpg", "seite-4.jpg"]);
+    // Das PDF ist übernommen und wieder freigegeben; das Feld ist für das nächste bereit.
+    expect(pdfPanel(root).hidden).toBe(true);
+    expect(pdf.destroyed).toBe(1);
+    expect(root.querySelector(".import-form > .error")!.textContent).toBe("");
+  });
+
+  test("zuschneiden, drehen, entfernen und hochladen gehen wie bei Fotos", async () => {
+    const server = installServer();
+    const root = await openPage();
+    await choosePdf(root, fakePdf(3));
+    await takePdf(root);
+
+    control(root, "Seite 1 drehen").click();
+    control(root, "Seite 2 entfernen").click();
+    setTitle(root, "Aus dem PDF");
+    submit(root);
+
+    await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+    const sent = server.uploads.flatMap((upload) => upload.pages);
+    expect(sent.map((page) => page.origin)).toEqual(["seite-1.jpg", "seite-3.jpg"]);
+    expect(sent.every((page) => page.type === "image/jpeg" && page.name === "page.jpg")).toBe(true);
+    // Die Drehung der ersten Seite ist im Bild angekommen: 1920 × 2560 wird 2560 × 1920,
+    // dann auf 1920 begrenzt.
+    expect(sent[0].drawing.size).toEqual({ width: 1920, height: 1440 });
+    expect(sent[1].drawing.size).toEqual({ width: 1920, height: 2560 });
+  });
+
+  test("während des Lesens zeigt die Seite den Fortschritt und sperrt die Felder", async () => {
+    installServer();
+    const root = await openPage();
+    const pdf = fakePdf(3);
+    await choosePdf(root, pdf);
+    pdf.hold = gate();
+
+    buttonByText(root, "Übernehmen").click();
+
+    await vi.waitFor(() => expect(pdf.rendered).toEqual([1]));
+    expect(pdfPanel(root).textContent).toContain("Seite 1 von 3 wird aus dem PDF gelesen …");
+    expect(pdfPanel(root).querySelector("progress")!.max).toBe(3);
+    expect(pdfInputOf(root).disabled).toBe(true);
+    expect(fileInput(root).disabled).toBe(true);
+    pdf.hold.release();
+    await vi.waitFor(() => expect(root.querySelectorAll(".tile")).toHaveLength(3));
+    expect(pdfPanel(root).querySelector("progress")).toBeNull();
+  });
+
+  test("eine zweite Auswahl ersetzt die erste und gibt sie frei", async () => {
+    installServer();
+    const root = await openPage();
+    const first = fakePdf(3);
+    const second = fakePdf(8);
+    await choosePdf(root, first);
+
+    await choosePdf(root, second);
+
+    expect(first.destroyed).toBe(1);
+    expect(pdfPanel(root).textContent).toContain("Das PDF hat 8 Seiten.");
+  });
+
+  test("Seiten aus einem PDF und Fotos stehen im selben Editor", async () => {
+    installServer();
+    const root = await openPage();
+    await choose(root, [photo("a.jpg")]);
+    await choosePdf(root, fakePdf(2));
+    await takePdf(root);
+
+    expect(order(root)).toEqual(["a.jpg", "seite-1.jpg", "seite-2.jpg"]);
+  });
+
+  describe("lange Werke", () => {
+    test("ein PDF, das hineinpasst, wird ganz übernommen, ohne Bereich", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(60);
+
+      await choosePdf(root, pdf);
+
+      expect(root.querySelector<HTMLElement>(".pdf-range")!.hidden).toBe(true);
+      await takePdf(root);
+      expect(root.querySelectorAll(".tile")).toHaveLength(60);
+      expect(pdf.rendered).toHaveLength(60);
+    });
+
+    test("ein längeres bietet den Bereich an, vorbelegt ab Seite 1 mit dem ganzen Platz", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, fakePdf(61));
+
+      expect(root.querySelector<HTMLElement>(".pdf-range")!.hidden).toBe(false);
+      expect(root.querySelector('label[for="pdf-from"]')).not.toBeNull();
+      expect(root.querySelector('label[for="pdf-to"]')).not.toBeNull();
+      expect(fieldOf(root, "pdf-from").value).toBe("1");
+      expect(fieldOf(root, "pdf-to").value).toBe("60");
+    });
+
+    test("übernommen wird genau der Bereich, in der Reihenfolge des PDFs", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(100);
+      await choosePdf(root, pdf);
+
+      setField(fieldOf(root, "pdf-from"), "41");
+      setField(fieldOf(root, "pdf-to"), "43");
+      await takePdf(root);
+
+      expect(pdf.rendered).toEqual([41, 42, 43]);
+      expect(order(root)).toEqual(["seite-41.jpg", "seite-42.jpg", "seite-43.jpg"]);
+    });
+
+    test("mehr Seiten, als im Editor Platz haben, lassen sich nicht wählen", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(100));
+      const from = fieldOf(root, "pdf-from");
+      const to = fieldOf(root, "pdf-to");
+
+      setField(to, "100");
+      expect([from.value, to.value]).toEqual(["1", "60"]);
+
+      setField(from, "30");
+      setField(to, "100");
+      expect([from.value, to.value]).toEqual(["30", "89"]);
+
+      setField(from, "0");
+      expect(from.value).toBe("1");
+      expect(to.value).toBe("60");
+
+      setField(from, "500");
+      expect([from.value, to.value]).toEqual(["100", "100"]);
+
+      setField(from, "50");
+      setField(to, "10");
+      expect([from.value, to.value]).toEqual(["50", "50"]);
+
+      setField(from, "");
+      expect(from.value).toBe("1");
+    });
+
+    test("der Platz ist 60 abzüglich der schon gewählten Seiten", async () => {
+      installServer();
+      const root = await openPage();
+      await choose(root, Array.from({ length: 50 }, (_, index) => photo(`f${index}.jpg`)));
+      const pdf = fakePdf(20);
+
+      await choosePdf(root, pdf);
+
+      expect(root.querySelector<HTMLElement>(".pdf-range")!.hidden).toBe(false);
+      expect(pdfPanel(root).textContent).toContain("Platz für 10");
+      expect([fieldOf(root, "pdf-from").value, fieldOf(root, "pdf-to").value]).toEqual(["1", "10"]);
+      await takePdf(root);
+      expect(pdf.rendered).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(root.querySelectorAll(".tile")).toHaveLength(60);
+    });
+
+    test("wer Seiten entfernt, schafft Platz; bis das PDF ganz hineinpasst", async () => {
+      installServer();
+      const root = await openPage();
+      await choose(root, Array.from({ length: 55 }, (_, index) => photo(`f${index}.jpg`)));
+      await choosePdf(root, fakePdf(10));
+      expect(fieldOf(root, "pdf-to").value).toBe("5");
+
+      control(root, "Seite 1 entfernen").click();
+      control(root, "Seite 1 entfernen").click();
+
+      // Der gewählte Bereich bleibt, solange er passt; der Platz wächst.
+      expect(fieldOf(root, "pdf-to").value).toBe("5");
+      expect(pdfPanel(root).textContent).toContain("Platz für 7");
+      setField(fieldOf(root, "pdf-to"), "10");
+      expect(fieldOf(root, "pdf-to").value).toBe("7");
+
+      control(root, "Seite 1 entfernen").click();
+      control(root, "Seite 1 entfernen").click();
+      control(root, "Seite 1 entfernen").click();
+
+      expect(root.querySelector<HTMLElement>(".pdf-range")!.hidden).toBe(true);
+    });
+
+    test("wer Seiten hinzufügt, verkleinert den Bereich", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(100));
+      expect(fieldOf(root, "pdf-to").value).toBe("60");
+
+      await choose(root, Array.from({ length: 5 }, (_, index) => photo(`f${index}.jpg`)));
+
+      expect(fieldOf(root, "pdf-to").value).toBe("55");
+    });
+
+    test("ein Buch ohne freien Platz nimmt nichts mehr", async () => {
+      installServer();
+      const root = await openPage();
+      await choose(root, Array.from({ length: 60 }, (_, index) => photo(`f${index}.jpg`)));
+
+      await choosePdf(root, fakePdf(3));
+
+      expect(pdfPanel(root).textContent).toContain("Das Buch hat schon 60 Seiten.");
+      expect(buttonByText(root, "Übernehmen").disabled).toBe(true);
+    });
+  });
+
+  describe("Text", () => {
+    const texts = { 1: "Der Mond scheint.", 3: "Die Katze schläft." };
+
+    test("mit Text bietet die Seite die Checkbox an, vorausgewählt", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, fakePdf(3, texts));
+
+      expect(textOption(root).hidden).toBe(false);
+      expect(textOption(root).textContent).toBe("Text aus dem PDF als Vorlesetext übernehmen");
+      const box = fieldOf(root, "pdf-text");
+      expect(box.type).toBe("checkbox");
+      expect(box.checked).toBe(true);
+      expect(root.querySelector(`label[for="pdf-text"]`)).toBe(textOption(root));
+    });
+
+    test("ein gescanntes PDF ohne Text bietet sie nicht an", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(3);
+
+      await choosePdf(root, pdf);
+
+      expect(textOption(root).hidden).toBe(true);
+      // Ohne Text auf einer Seite wird jede geprüft, mehr nicht.
+      expect(pdf.textCalls).toEqual([1, 2, 3]);
+    });
+
+    test("die Suche endet bei der ersten Seite mit Text", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(10, { 2: "Text." });
+
+      await choosePdf(root, pdf);
+
+      expect(pdf.textCalls).toEqual([1, 2]);
+    });
+
+    test("nach dem Hochladen steht der Text an der richtigen Seite; die Frage ist null", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(3, texts));
+      await takePdf(root);
+      setTitle(root, "Der Mond");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.patches).toEqual([
+        { id: "seite-id-1", text: "Der Mond scheint.", question: null },
+        { id: "seite-id-3", text: "Die Katze schläft.", question: null },
+      ]);
+      // Erst nach dem letzten Stapel, nacheinander.
+      const calls = server.calls.map((call) => `${call.method} ${call.path}`);
+      expect(calls.slice(-3)).toEqual([
+        "POST /api/books/neu-1/pages",
+        "PATCH /api/pages/seite-id-1",
+        "PATCH /api/pages/seite-id-3",
+      ]);
+    });
+
+    test("bei mehreren Stapeln gelten die Seiten der Antwort auf den letzten", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(7, { 1: "Eins.", 4: "Vier.", 7: "Sieben." }));
+      await takePdf(root);
+      setTitle(root, "Sieben");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.uploads.map((upload) => upload.pages.length)).toEqual([3, 3, 1]);
+      expect(server.patches.map((patch) => [patch.id, patch.text])).toEqual([
+        ["seite-id-1", "Eins."],
+        ["seite-id-4", "Vier."],
+        ["seite-id-7", "Sieben."],
+      ]);
+    });
+
+    test("der Text bleibt beim Sortieren an seiner Seite", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(3, texts));
+      await takePdf(root);
+      stubGrid(root);
+      // Seite 1 (mit Text) ans Ende: 2, 3, 1.
+      control(root, "Seite 1 verschieben").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      );
+      control(root, "Seite 2 verschieben").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      );
+      expect(order(root)).toEqual(["seite-2.jpg", "seite-3.jpg", "seite-1.jpg"]);
+      setTitle(root, "Der Mond");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      // Neue Reihenfolge: Seite 2 (kein Text), Seite 3, Seite 1.
+      expect(server.patches).toEqual([
+        { id: "seite-id-2", text: "Die Katze schläft.", question: null },
+        { id: "seite-id-3", text: "Der Mond scheint.", question: null },
+      ]);
+    });
+
+    test("der Text fällt mit der Seite weg, wenn sie entfernt wird", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(3, texts));
+      await takePdf(root);
+      control(root, "Seite 1 entfernen").click();
+      setTitle(root, "Der Mond");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.patches).toEqual([
+        { id: "seite-id-2", text: "Die Katze schläft.", question: null },
+      ]);
+    });
+
+    test("der Text bleibt beim Zuschneiden und Drehen an der Seite", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(1, { 1: "Nur eine." }));
+      await takePdf(root);
+      control(root, "Seite 1 drehen").click();
+      control(root, "Seite 1 zuschneiden").click();
+      buttonByText(root, "Fertig").click();
+      setTitle(root, "Eins");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.patches).toEqual([{ id: "seite-id-1", text: "Nur eine.", question: null }]);
+    });
+
+    test("ohne Haken wird kein Text gespeichert, und er wird gar nicht erst gelesen", async () => {
+      const server = installServer();
+      const root = await openPage();
+      const pdf = fakePdf(3, texts);
+      await choosePdf(root, pdf);
+      const lookups = pdf.textCalls.length;
+      fieldOf(root, "pdf-text").checked = false;
+      await takePdf(root);
+      setTitle(root, "Der Mond");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.patches).toEqual([]);
+      expect(pdf.textCalls).toHaveLength(lookups);
+    });
+
+    test("die Wahl der Checkbox gilt für das nächste PDF nicht weiter: sie ist wieder gesetzt", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(1, texts));
+      fieldOf(root, "pdf-text").checked = false;
+
+      await choosePdf(root, fakePdf(1, texts));
+
+      expect(fieldOf(root, "pdf-text").checked).toBe(true);
+    });
+
+    test("Fotos haben keinen Text und lösen kein PATCH aus", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choose(root, [photo("a.jpg")]);
+      setTitle(root, "Foto");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.patches).toEqual([]);
+    });
+
+    test("scheitert das Speichern eines Textes, bleibt das Buch bestehen und wird gemeldet", async () => {
+      const server = installServer();
+      server.failPatchAt = 1;
+      const root = await openPage();
+      await choosePdf(root, fakePdf(3, texts));
+      await takePdf(root);
+      setTitle(root, "Der Mond");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(errorText(root)).toContain("fehlt der Text"));
+      expect(window.location.hash).toBe("#/import");
+      expect(server.calls.some((call) => call.method === "DELETE")).toBe(false);
+      expect(server.books).toHaveLength(1);
+      expect(server.books[0].page_count).toBe(3);
+      // Der zweite Text wird trotzdem versucht.
+      expect(server.patches).toHaveLength(2);
+      const link = root.querySelector<HTMLAnchorElement>(".import-form > .error a")!;
+      expect(link.getAttribute("href")).toBe("#/books/neu-1");
+      // Ein zweites Hochladen würde das Buch doppeln.
+      expect(root.querySelector("fieldset")!.disabled).toBe(true);
+      submit(root);
+      expect(server.titles).toEqual(["Der Mond"]);
+    });
+
+    test("mehrere fehlende Texte werden gezählt", async () => {
+      const server = installServer();
+      server.failPatchAt = 1;
+      const root = await openPage();
+      await choosePdf(root, fakePdf(1, { 1: "Nur eine." }));
+      await takePdf(root);
+      setTitle(root, "Eins");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(errorText(root)).toContain("bei einer Seite fehlt der Text"));
+    });
+  });
+
+  describe("Ablehnung", () => {
+    test("ein PDF mit Passwort", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, new PdfError("password"));
+
+      expect(errorText(root)).toBe(
+        "Das PDF ist mit einem Passwort geschützt. Das kann read2me nicht öffnen.",
+      );
+      expect(pdfPanel(root).hidden).toBe(true);
+    });
+
+    test("ein PDF über 200 MiB", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, new PdfError("too-large"));
+
+      expect(errorText(root)).toBe("Das PDF ist größer als 200 MiB.");
+      expect(pdfPanel(root).hidden).toBe(true);
+    });
+
+    test("eine Datei, die PDF.js nicht lesen kann", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, new PdfError("unreadable"));
+
+      expect(errorText(root)).toBe("Das PDF ließ sich nicht lesen.");
+      expect(pdfPanel(root).hidden).toBe(true);
+    });
+
+    test("ein unerwarteter Fehler beim Öffnen gilt als unlesbar", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, new Error("kaputt"));
+
+      expect(errorText(root)).toBe("Das PDF ließ sich nicht lesen.");
+    });
+
+    test("nach der Ablehnung lässt sich wieder etwas wählen; bisherige Seiten bleiben", async () => {
+      installServer();
+      const root = await openPage();
+      await choose(root, [photo("a.jpg")]);
+
+      await choosePdf(root, new PdfError("password"));
+
+      expect(fileInput(root).disabled).toBe(false);
+      expect(order(root)).toEqual(["a.jpg"]);
+      await choosePdf(root, fakePdf(1));
+      expect(errorText(root)).toBe("");
+    });
+
+    test("scheitert das Rendern einer Seite, wird nichts übernommen und es wird gemeldet", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(3);
+      pdf.render = async () => {
+        throw new Error("kein Speicher");
+      };
+      await choosePdf(root, pdf);
+
+      await takePdf(root);
+
+      expect(errorText(root)).toContain("Eine Seite ließ sich nicht aus dem PDF lesen.");
+      expect(root.querySelectorAll(".tile")).toHaveLength(0);
+      expect(pdfPanel(root).hidden).toBe(false);
+      expect(pdfPanel(root).querySelector("progress")).toBeNull();
+    });
   });
 });
