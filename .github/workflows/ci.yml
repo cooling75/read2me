@@ -30,8 +30,12 @@ jobs:
       - name: Typen
         working-directory: backend
         run: uv run mypy app
+      - name: Tesseract
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
       - name: Tests
         working-directory: backend
+        env:
+          READ2ME_REQUIRE_TESSERACT: "1"
         run: uv run pytest
 
   frontend:
@@ -70,6 +74,8 @@ jobs:
           tags: read2me:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Tesseract im Image
+        run: docker run --rm --entrypoint tesseract read2me:ci --list-langs | grep -qx deu
       # Platzhalter, keine Geheimnisse. Übergeben per Name, damit der Wert nicht im Befehl steht.
       - name: Rauchtest
         env:

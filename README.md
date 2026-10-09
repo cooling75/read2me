@@ -110,6 +110,17 @@ zuschneiden, drehen, entfernen und am Griff an eine andere Stelle ziehen.
 Vorlesetext und die Mitmach-Frage eintragen und „Speichern“. Beides sieht nur,
 wer vorliest.
 
+**Text erkennen lassen.** Unter dem Feld Vorlesetext holt „Text erkennen“ den
+Text aus dem Foto der Seite. Steht schon Text im Feld, fragt read2me vorher, ob
+er ersetzt werden soll. Das Ergebnis erscheint nur im Feld; erst „Speichern“
+übernimmt es. „Alle leeren Seiten erkennen“ ganz oben nimmt nacheinander alle
+Seiten ohne gespeicherten Text und speichert jeden gefundenen Text sofort; die
+Mitmach-Frage bleibt, wie sie ist. Der Lauf zeigt „Seite 3 von 12“, lässt sich
+mit „Abbrechen“ nach der laufenden Seite anhalten und endet mit einer
+Zusammenfassung. Der erkannte Text ist ein Vorschlag zum Korrigieren. Für gute
+Ergebnisse die Seiten senkrecht von oben fotografieren und das Buch flach
+drücken; gewölbte Stellen erkennt Tesseract schlecht.
+
 **Vorlesen.** Beim Buch „Sitzung starten“. Unter „Laufende Sitzung“ stehen
 dann zwei Links:
 

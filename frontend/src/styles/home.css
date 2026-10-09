@@ -338,6 +338,22 @@ label {
   min-width: 0;
 }
 
+/* read.css macht `.hint` global zur schwebenden Blase der Leseansicht; hier bleibt es Text. */
+.book .hint {
+  position: static;
+  transform: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 0.9rem;
+  pointer-events: auto;
+}
+
+.bulk {
+  margin-bottom: 16px;
+}
+
 .fields label:not(:first-child) {
   margin-top: 6px;
 }

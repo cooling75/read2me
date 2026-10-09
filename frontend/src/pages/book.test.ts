@@ -24,7 +24,16 @@ function page(index: number, text: string | null, question: string | null): Page
 
 /** Ein winziger Ersatz für das Backend: ein Buch, dessen Seiten sich ändern lassen. */
 function installServer(pages: Page[], loggedIn = true) {
-  const server = { pages, loggedIn, failPatch: false, calls: [] as Call[] };
+  const server = {
+    pages,
+    loggedIn,
+    failPatch: false,
+    /** Erkannter Text je Seiten-ID; fehlt der Eintrag, antwortet der Server mit 503. */
+    ocr: {} as Record<string, string>,
+    ocrRunning: 0,
+    ocrPeak: 0,
+    calls: [] as Call[],
+  };
   vi.stubGlobal(
     "fetch",
     vi.fn((path: string, init: RequestInit = {}) => {
@@ -44,6 +53,18 @@ function installServer(pages: Page[], loggedIn = true) {
           page_count: server.pages.length,
           created_at: "2026-10-08T19:30:00Z",
           pages: server.pages,
+        });
+      }
+      const ocrTarget = /^\/api\/pages\/(.+)\/ocr$/.exec(path);
+      if (method === "POST" && ocrTarget !== null) {
+        const recognized = server.ocr[ocrTarget[1]];
+        server.ocrRunning += 1;
+        server.ocrPeak = Math.max(server.ocrPeak, server.ocrRunning);
+        return new Promise<Response>((resolve) => {
+          setTimeout(() => {
+            server.ocrRunning -= 1;
+            resolve(recognized === undefined ? Response.json({}, { status: 503 }) : Response.json({ text: recognized }));
+          }, 5);
         });
       }
       const target = /^\/api\/pages\/(.+)$/.exec(path);
@@ -189,6 +210,191 @@ describe("Texte und Fragen", () => {
     await vi.waitFor(() => expect(root.querySelector(".error")).not.toBeNull());
     expect(root.querySelector("form")).toBeNull();
     expect(root.querySelector("a")?.getAttribute("href")).toBe("#/");
+  });
+});
+
+function button(root: HTMLElement, label: string, scope: ParentNode = root): HTMLButtonElement {
+  const found = [...scope.querySelectorAll("button")].find((entry) => entry.textContent === label);
+  if (found === undefined) {
+    throw new Error(`Knopf nicht gefunden: ${label}`);
+  }
+  return found;
+}
+
+function card(root: HTMLElement, pageIndex: number): HTMLFormElement {
+  return root.querySelectorAll<HTMLFormElement>("form.page-card")[pageIndex];
+}
+
+function cardStatus(root: HTMLElement, pageIndex: number): string {
+  return card(root, pageIndex).querySelector("[role=status]")?.textContent ?? "";
+}
+
+async function mounted(pages: Page[]) {
+  const server = installServer(pages);
+  const root = newRoot();
+  mount(root);
+  await vi.waitFor(() => expect(root.querySelector("form.page-card")).not.toBeNull());
+  return { server, root };
+}
+
+const ocrCalls = (server: { calls: Call[] }) =>
+  server.calls.filter((call) => call.method === "POST").map((call) => call.path);
+const patchCalls = (server: { calls: Call[] }) => server.calls.filter((call) => call.method === "PATCH");
+
+describe("Text erkennen", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("füllt das Feld, sperrt den Knopf während der Erkennung und speichert nicht", async () => {
+    const { server, root } = await mounted([page(0, null, "Frage?")]);
+    server.ocr.p0 = "Erkannter Text.";
+
+    const recognize = button(root, "Text erkennen", card(root, 0));
+    recognize.click();
+    expect(recognize.disabled).toBe(true);
+    expect(recognize.textContent).toBe("Erkenne …");
+
+    await vi.waitFor(() => expect(field(root, 0, "text").value).toBe("Erkannter Text."));
+    expect(recognize.disabled).toBe(false);
+    expect(recognize.textContent).toBe("Text erkennen");
+    expect(ocrCalls(server)).toEqual(["/api/pages/p0/ocr"]);
+    expect(patchCalls(server)).toEqual([]);
+    expect(server.pages[0].text).toBeNull();
+  });
+
+  test("steht schon Text im Feld, fragt die Seite vorher; bei „Nein“ bleibt alles", async () => {
+    const { server, root } = await mounted([page(0, "Mein Text", null)]);
+    server.ocr.p0 = "Erkannter Text.";
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    button(root, "Text erkennen", card(root, 0)).click();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(ocrCalls(server)).toEqual([]);
+    expect(field(root, 0, "text").value).toBe("Mein Text");
+  });
+
+  test("bei „Ja“ ersetzt der erkannte Text den vorhandenen", async () => {
+    const { server, root } = await mounted([page(0, "Mein Text", null)]);
+    server.ocr.p0 = "Erkannter Text.";
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    button(root, "Text erkennen", card(root, 0)).click();
+
+    await vi.waitFor(() => expect(field(root, 0, "text").value).toBe("Erkannter Text."));
+    expect(patchCalls(server)).toEqual([]);
+  });
+
+  test("ein leeres Feld fragt nicht", async () => {
+    const { server, root } = await mounted([page(0, null, null)]);
+    server.ocr.p0 = "Text";
+    const confirm = vi.spyOn(window, "confirm");
+
+    button(root, "Text erkennen", card(root, 0)).click();
+
+    await vi.waitFor(() => expect(field(root, 0, "text").value).toBe("Text"));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  test("ein leeres Ergebnis meldet „Kein Text gefunden.“ und lässt das Feld", async () => {
+    const { server, root } = await mounted([page(0, "Alt", null)]);
+    server.ocr.p0 = "";
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    button(root, "Text erkennen", card(root, 0)).click();
+
+    await vi.waitFor(() => expect(cardStatus(root, 0)).toBe("Kein Text gefunden."));
+    expect(field(root, 0, "text").value).toBe("Alt");
+  });
+
+  test("ein Fehlschlag meldet das und gibt den Knopf frei", async () => {
+    const { root } = await mounted([page(0, null, null)]);
+
+    const recognize = button(root, "Text erkennen", card(root, 0));
+    recognize.click();
+
+    await vi.waitFor(() =>
+      expect(card(root, 0).querySelector(".error")?.textContent).toBe(
+        "Die Texterkennung hat nicht geklappt.",
+      ),
+    );
+    expect(recognize.disabled).toBe(false);
+    expect(field(root, 0, "text").value).toBe("");
+  });
+});
+
+describe("Alle leeren Seiten erkennen", () => {
+  test("nimmt nur leere Seiten, nacheinander, speichert mit der gespeicherten Frage", async () => {
+    const { server, root } = await mounted([
+      page(0, null, "Frage 0?"),
+      page(1, "Hat Text", "Frage 1?"),
+      page(2, null, null),
+      page(3, null, "Frage 3?"),
+    ]);
+    server.ocr = { p0: "Text 0", p1: "darf nicht", p2: "", p3: "Text 3" };
+    // Eine getippte, aber ungespeicherte Seite gilt nicht als leer.
+    field(root, 3, "text").value = "getippt";
+
+    button(root, "Alle leeren Seiten erkennen").click();
+    await vi.waitFor(() => expect(root.querySelector(".bulk [role=status]")?.textContent).toContain("erkannt"));
+
+    expect(ocrCalls(server)).toEqual(["/api/pages/p0/ocr", "/api/pages/p2/ocr"]);
+    expect(server.ocrPeak).toBe(1);
+    expect(patchCalls(server)).toEqual([
+      { method: "PATCH", path: "/api/pages/p0", body: { text: "Text 0", question: "Frage 0?" } },
+    ]);
+    expect(field(root, 0, "text").value).toBe("Text 0");
+    expect(field(root, 1, "text").value).toBe("Hat Text");
+    expect(field(root, 3, "text").value).toBe("getippt");
+    expect(root.querySelector(".bulk [role=status]")?.textContent).toBe(
+      "1 Seite erkannt, 1 ohne Text, 0 fehlgeschlagen.",
+    );
+  });
+
+  test("zeigt den Fortschritt, bricht bei einem Fehlschlag nicht ab und fasst zusammen", async () => {
+    const { server, root } = await mounted([page(0, null, null), page(1, null, null), page(2, null, null)]);
+    server.ocr = { p0: "Eins", p2: "Drei" }; // p1 antwortet mit 503
+    const progress: string[] = [];
+    const status = root.querySelector(".bulk [role=status]")!;
+    new MutationObserver(() => progress.push(status.textContent ?? "")).observe(status, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+
+    button(root, "Alle leeren Seiten erkennen").click();
+    await vi.waitFor(() => expect(status.textContent).toContain("fehlgeschlagen"));
+
+    expect(progress).toContain("Seite 1 von 3");
+    expect(progress).toContain("Seite 2 von 3");
+    expect(progress).toContain("Seite 3 von 3");
+    expect(status.textContent).toBe("2 Seiten erkannt, 0 ohne Text, 1 fehlgeschlagen.");
+    expect(server.pages.map((entry) => entry.text)).toEqual(["Eins", null, "Drei"]);
+  });
+
+  test("„Abbrechen“ hält nach der laufenden Seite an", async () => {
+    const { server, root } = await mounted([page(0, null, null), page(1, null, null), page(2, null, null)]);
+    server.ocr = { p0: "Eins", p1: "Zwei", p2: "Drei" };
+
+    button(root, "Alle leeren Seiten erkennen").click();
+    button(root, "Abbrechen").click();
+    const status = root.querySelector(".bulk [role=status]")!;
+    await vi.waitFor(() => expect(status.textContent).toContain("Abgebrochen"));
+
+    expect(ocrCalls(server)).toEqual(["/api/pages/p0/ocr"]);
+    expect(status.textContent).toBe("Abgebrochen. 1 Seite erkannt, 0 ohne Text, 0 fehlgeschlagen.");
+    expect(server.pages.map((entry) => entry.text)).toEqual(["Eins", null, null]);
+    expect(button(root, "Alle leeren Seiten erkennen").disabled).toBe(false);
+  });
+
+  test("ohne leere Seiten passiert nichts außer einer Meldung", async () => {
+    const { server, root } = await mounted([page(0, "Text", null)]);
+
+    button(root, "Alle leeren Seiten erkennen").click();
+
+    await vi.waitFor(() => expect(root.querySelector(".bulk [role=status]")?.textContent).toBe("Keine leeren Seiten."));
+    expect(ocrCalls(server)).toEqual([]);
   });
 });
 

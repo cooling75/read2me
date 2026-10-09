@@ -111,6 +111,12 @@ export async function updatePage(
   return (await response.json()) as Page;
 }
 
+/** Der erkannte Text als Vorschlag; gespeichert wird nichts. Leer, wenn nichts erkannt wurde. */
+export async function recognizePage(pageId: string): Promise<string> {
+  const response = await request("POST", `/api/pages/${encodeURIComponent(pageId)}/ocr`);
+  return ((await response.json()) as { text: string }).text;
+}
+
 export async function createSession(bookId: string): Promise<CreatedSession> {
   const response = await request("POST", "/api/sessions", { book_id: bookId });
   return (await response.json()) as CreatedSession;

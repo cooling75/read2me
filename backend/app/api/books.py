@@ -3,7 +3,9 @@
 Buch und Bilder liefern auch an einen Sitzungstoken, aber nur für das Buch seiner Sitzung.
 """
 
+import logging
 import os
+import subprocess
 import threading
 from datetime import UTC, datetime
 from typing import Annotated
@@ -14,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session as DbSession
 
-from app import images, invites
+from app import images, invites, ocr
 from app import repository as repo
 from app.auth import BookOwnerId, Db, OwnerId, not_found
 from app.config import get_settings
@@ -22,6 +24,7 @@ from app.models import Book
 from app.repository import NewPage
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # Obergrenzen nach docs/SPEC.md
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
@@ -67,6 +70,10 @@ class PageOut(BaseModel):
 
 class BookWithPagesOut(BookOut):
     pages: list[PageOut]
+
+
+class OcrOut(BaseModel):
+    text: str
 
 
 def _book_out(book: Book) -> BookOut:
@@ -198,6 +205,22 @@ def update_page(page_id: str, body: PageTexts, owner_id: OwnerId, db: Db) -> Pag
     if page is None:
         raise not_found()
     return PageOut.model_validate(page)
+
+
+@router.post("/api/pages/{page_id}/ocr")
+def recognize_page(page_id: str, owner_id: OwnerId, db: Db) -> OcrOut:
+    # Normale `def`-Funktion: läuft im Threadpool, die Sperre sitzt in `ocr`.
+    page = repo.get_page(db, owner_id, page_id)
+    if page is None:
+        raise not_found()
+    book_path = images.book_dir(get_settings().data_dir, page.book_id)
+    try:
+        text = ocr.recognize(images.page_path(book_path, page.index, 1920))
+    except (FileNotFoundError, subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        # Nur die Art des Fehlers kommt ins Log (siehe logging.JsonFormatter).
+        logger.error("ocr_failed", exc_info=True, extra={"event": "ocr_failed"})
+        raise HTTPException(status_code=503) from None
+    return OcrOut(text=text)
 
 
 @router.get("/media/books/{book_id}/{index:int}_{width:int}.webp")

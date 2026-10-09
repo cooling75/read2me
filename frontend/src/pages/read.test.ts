@@ -423,3 +423,20 @@ describe("contentRect", () => {
     });
   });
 });
+
+describe("Stil", () => {
+  test(".story behält Zeilenumbrüche des Vorlesetexts (white-space: pre-line)", async () => {
+    // Vitest leert jede importierte .css-Datei, auch mit ?raw; darum direkt von der Platte.
+    // Der Modulname steht getrennt, weil das Projekt keine Node-Typen hat.
+    const fs = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as {
+      readFileSync(path: string, encoding: "utf8"): string;
+    };
+    const css = fs.readFileSync(
+      decodeURIComponent(import.meta.url.replace("file://", "")).replace(/[^/]*$/, "../styles/read.css"),
+      "utf8",
+    );
+    const rule = /\.story\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/white-space:\s*pre-line\s*;/);
+  });
+});
