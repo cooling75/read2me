@@ -105,6 +105,68 @@ input[type="file"]::file-selector-button {
   accent-color: var(--lamp);
 }
 
+/* ---------- Import über einen Link ---------- */
+
+.library {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.library > * {
+  margin: 0;
+  max-width: 100%;
+}
+
+.library-title {
+  font-weight: 700;
+}
+
+.library-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.link-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.link-row input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+/* Rechte und Hinweis sind fremder Text und können lange Adressen enthalten. */
+.link-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.link-terms[hidden] {
+  display: none;
+}
+
+.pdf-panel .pdf-status {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Vorschau-Raster ---------- */
 
 .tiles {

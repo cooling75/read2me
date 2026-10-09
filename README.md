@@ -4,9 +4,10 @@ Gemeinsam ein Bilderbuch anschauen, während einer vorliest, auf zwei Geräten
 und über beliebige Entfernung. Den Ton macht ihr per Telefon oder Videoanruf;
 read2me sorgt dafür, dass beide immer dieselbe Seite sehen.
 
-read2me ist ein Familienwerkzeug für den eigenen Server. Ihr fotografiert eure
-eigenen Bücher, es gibt keinen Katalog, kein Konto und keine Inhalte von
-Dritten.
+read2me ist ein Familienwerkzeug für den eigenen Server. Ihr bringt eure Bücher
+selbst mit, als Fotos, als PDF oder über den Link auf das Digitalisat einer
+Bibliothek. read2me liefert keine Bücher mit und hat keinen Katalog und kein
+Konto.
 
 ## So funktioniert es
 
@@ -115,6 +116,21 @@ Haken „Text aus dem PDF als Vorlesetext übernehmen“; der Text bleibt an sei
 Seite. Das Lesen des PDFs geschieht im Browser, der Server bekommt nur die
 fertigen Bilder und Texte. PDFs mit Passwort und über 200 MiB nimmt read2me
 nicht an.
+
+**Buch aus einer Bibliothek.** Auf der Importseite unter „Aus einer
+Bibliothek“ das Buch bei der Bibliothek suchen. Drei Quellen sind möglich: die
+Bayerische Staatsbibliothek (digitale-sammlungen.de), die UB Heidelberg
+(digi.ub.uni-heidelberg.de) und das Internet Archive (archive.org). Die drei
+Knöpfe öffnen deren Startseite in einem neuen Tab; read2me hat selbst keine
+Suche. Den Link aus der Ansicht des Buchs bei „Link zum Buch“ einfügen und
+„Laden“ wählen. Dann stehen dort die Seitenzahl sowie die Rechte und der
+Hinweis, die die Bibliothek nennt, und der Titel ist vorbelegt, wenn das Feld
+leer war. „Übernehmen“ holt die Seiten nacheinander; ab da geht es weiter wie
+bei Fotos, Einband und Leerseiten entfernt man im Editor. Ist das Werk länger,
+als im Buch noch Platz ist, gibt man wie beim PDF den Bereich „Seiten von …
+bis …“ an. Eine Seite, die sich nicht laden lässt, wird übersprungen und
+gemeldet. Gedacht ist das nur für gemeinfreie Werke. Die Bilder lädt der
+Browser direkt bei der Bibliothek; der Server von read2me ruft nichts ab.
 
 *Tipp:* Die Scanner-Funktion des Telefons begradigt die Seiten. Am iPhone
 heißt sie „Dokumente scannen“ (in der Notizen- oder der Dateien-App), unter
