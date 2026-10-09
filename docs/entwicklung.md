@@ -25,7 +25,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-10](ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
 | [AP-11](ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
 | [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün, Test-Release `v0.0.1` durchgelaufen und wieder entfernt |
-| [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | offen |
+| [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | erledigt (`341f763`); im Container geprüft: Erkennung einer echten Seite, 404 ohne Anmeldung, 503 ohne Tesseract, Logs ohne Text |
 | [AP-14](ap/AP-14-import-link.md) | Import über einen Link | offen |
 | [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | offen |
 
@@ -66,6 +66,9 @@ Ideen, die noch kein Paket haben:
   - Optional ein Bildmodell über eine API. Es liest auch gewölbte Seiten,
     schickt die Fotos aber an einen fremden Dienst und braucht einen
     Schlüssel.
+- **`uv` im fertigen Image:** Das `Dockerfile` kopiert `uv` in die letzte Stufe, obwohl
+  es nur zum Bauen gebraucht wird. Das sind 54 MB im Image. Abhilfe: `uv` nur über
+  `RUN --mount=from=…` einbinden oder die Umgebung in einer eigenen Stufe bauen.
 - **Weitere Bibliotheken für AP-14:** etwa die SLUB Dresden. Die Adresse ihrer
   IIIF-Manifeste war nicht zu bestätigen. Eine Quelle kommt erst in die SPEC,
   wenn Manifest und Bilder aus dem Browser abrufbar sind (CORS).
