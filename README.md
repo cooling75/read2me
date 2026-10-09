@@ -216,6 +216,10 @@ keine Token, keine Buchtitel und keine IP-Adressen.
   für andere Proxys siehe [docs/betrieb.md](docs/betrieb.md).
 - **„Dieser Link ist abgelaufen“ oder „nicht mehr gültig“:** Eine neue
   Sitzung starten und den neuen Link schicken.
+- **„Das Buch ließ sich bei der Bibliothek nicht laden“:** Die Bibliothek ist
+  gerade gestört oder wehrt Abrufe ab; manche schützen sich gegen Bots. Später
+  noch einmal versuchen, oder bei der Bibliothek das PDF des Werks
+  herunterladen und unter „Aus einem PDF“ importieren.
 - **Mehr Details:** `docker compose logs read2me`.
 
 ## Mehr
