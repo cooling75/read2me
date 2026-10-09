@@ -29,6 +29,12 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-14](ap/AP-14-import-link.md) | Import über einen Link | erledigt (`e23dfa5`); im Chromium echte Bücher aus allen drei Bibliotheken importiert (Internet Archive ganz, Bayerische Staatsbibliothek und UB Heidelberg je ein Bereich) |
 | [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | erledigt (`382f5ae`, Nacharbeit `18a1c8c`); im Chromium geprüft mit einem Bibliotheks-PDF (JPEG 2000, JBIG2, Textebene) |
 
+## Releases
+
+| Version | Datum | Commit | Hinweis |
+| --- | --- | --- | --- |
+| `v1.0.0` | 10. Oktober 2026 | `0ff0ad1` | Erstes Release, Image `ghcr.io/cooling75/read2me:1.0.0`. Ein erstes Tag `v1.0.0` auf `7cba30e` scheiterte an einem Betriebstest und wurde ohne Release wieder entfernt. |
+
 ## Zurückgestellt
 
 Ideen, die noch kein Paket haben:
