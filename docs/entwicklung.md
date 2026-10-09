@@ -26,7 +26,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-11](ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
 | [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün, Test-Release `v0.0.1` durchgelaufen und wieder entfernt |
 | [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | erledigt (`341f763`); im Container geprüft: Erkennung einer echten Seite, 404 ohne Anmeldung, 503 ohne Tesseract, Logs ohne Text |
-| [AP-14](ap/AP-14-import-link.md) | Import über einen Link | offen |
+| [AP-14](ap/AP-14-import-link.md) | Import über einen Link | erledigt (`e23dfa5`); im Chromium echte Bücher aus allen drei Bibliotheken importiert (Internet Archive ganz, Bayerische Staatsbibliothek und UB Heidelberg je ein Bereich) |
 | [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | erledigt (`382f5ae`, Nacharbeit `18a1c8c`); im Chromium geprüft mit einem Bibliotheks-PDF (JPEG 2000, JBIG2, Textebene) |
 
 ## Zurückgestellt
