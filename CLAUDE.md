@@ -8,7 +8,10 @@ erscheint dieselbe Seite. Der Ton läuft über ein normales Telefonat, nicht üb
 die App.
 
 Es ist ein Familienwerkzeug, kein Produkt. Kein Katalog, kein Abo, keine
-Verlagsanbindung, keine öffentliche Bibliothek.
+Verlagsanbindung, keine öffentliche Bibliothek. Bücher kommen als eigene Fotos,
+als PDF (AP-15) oder über den Link auf das Digitalisat einer Bibliothek
+(AP-14). read2me hat keine eigene Suche in Bibliotheken, und das Repo enthält
+keine Bücher.
 
 Die erste Instanz läuft unter `https://vorlesen.example.org`. Diese Adresse
 gehört in die Betriebskonfiguration (`.env`), niemals fest in den Code.
@@ -16,7 +19,10 @@ gehört in die Betriebskonfiguration (`.env`), niemals fest in den Code.
 ## Stack
 
 - Backend: Python 3.12, FastAPI, SQLModel, Alembic, SQLite, Pillow
+- Texterkennung: Tesseract 5 mit Sprachpaket `deu`, als Programm im Image,
+  kein Python-Paket (AP-13)
 - Frontend: TypeScript, Vite, kein UI-Framework
+- PDF: PDF.js (`pdfjs-dist`), nur für den Import aus einem PDF (AP-15)
 - Betrieb: Docker hinter einem vorhandenen Reverse Proxy (Traefik);
   optional All-in-One mit Caddy (AP-10)
 

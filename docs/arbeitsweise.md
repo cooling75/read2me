@@ -28,7 +28,9 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 | AP-0, AP-7, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
 | AP-1 | mittel | Datenschicht mit dem `owner_id`-Filter für alle Folgepakete |
 | AP-3, AP-6, AP-11 | mittel | Oberflächen, viele kleine Entscheidungen |
+| AP-14, AP-15 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
+| AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
 | AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
 
 Umschalten mit `/model` in der laufenden Sitzung.
@@ -69,3 +71,10 @@ dann AP-12) und AP-5 parallel. Nach AP-5 laufen der Sync (AP-4, dann AP-9)
 und das Frontend (AP-11, AP-3, AP-6) parallel; AP-6 braucht zusätzlich AP-4.
 AP-8 sobald AP-4 und AP-7 stehen. AP-10 nur, wenn eine Instanz ohne eigenen
 Reverse Proxy gebraucht wird.
+
+AP-13 (Texterkennung), AP-15 (Import aus einem PDF) und AP-14 (Import über
+einen Link) kamen später dazu. AP-13 und AP-15 hängen nur von erledigten
+Paketen ab und können parallel laufen. AP-14 folgt nach AP-15, weil beide die
+Importseite ändern und AP-14 die Bereichsauswahl von AP-15 mitnutzt. Alle drei
+ändern `README.md` in verschiedenen Abschnitten; wer als Zweiter fertig wird,
+braucht vor dem Merge ein Rebase.

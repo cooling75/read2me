@@ -25,6 +25,9 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-10](ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
 | [AP-11](ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
 | [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün, Test-Release `v0.0.1` durchgelaufen und wieder entfernt |
+| [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | offen |
+| [AP-14](ap/AP-14-import-link.md) | Import über einen Link | offen |
+| [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | offen |
 
 ## Zurückgestellt
 
@@ -52,24 +55,42 @@ Ideen, die noch kein Paket haben:
   nutzt httpx2, websockets und Pillow aus der Umgebung des Backends. Die
   Vorlage samt Anleitung liegt in `docs/vorlagen/e2e.py`; die Log-Prüfung und
   das Aufräumen macht sie noch nicht selbst.
+- **Texterkennung, was AP-13 nicht kann:** Probelauf am 9. Oktober 2026 mit 23
+  Fotos. Gerade fotografierte Textseiten werden fast fehlerfrei erkannt,
+  gewölbte und schräge Bereiche ergeben Zeichensalat, Spalten mischen sich
+  zeilenweise. Ideen dazu:
+  - Kopfzeilen mit dem Titel der Geschichte automatisch entfernen; sie stehen
+    auf jeder Seite.
+  - Fraktur erkennen, für alte Bücher aus AP-14. Braucht ein zusätzliches
+    Sprachmodell für Tesseract.
+  - Optional ein Bildmodell über eine API. Es liest auch gewölbte Seiten,
+    schickt die Fotos aber an einen fremden Dienst und braucht einen
+    Schlüssel.
+- **Weitere Bibliotheken für AP-14:** etwa die SLUB Dresden. Die Adresse ihrer
+  IIIF-Manifeste war nicht zu bestätigen. Eine Quelle kommt erst in die SPEC,
+  wenn Manifest und Bilder aus dem Browser abrufbar sind (CORS).
+- **Suche in read2me:** bewusst nicht vorgesehen; gesucht wird bei der
+  Bibliothek. Stand 9. Oktober 2026 hätte nur das Internet Archive eine
+  Such-API, die der Browser nutzen darf; die Bayerische Staatsbibliothek
+  dokumentiert keine, bei der UB Heidelberg war keine zu finden.
 
 ## Nächstes Paket starten
 
 Voraussetzungen: `uv`, Node 24 und Docker.
 
 Als Nächstes dran ist ein offenes Paket aus der Tabelle oben, dessen
-Abhängigkeiten erledigt sind (siehe „Reihenfolge“). Am Beispiel AP-10:
+Abhängigkeiten erledigt sind (siehe „Reihenfolge“). Am Beispiel AP-13:
 
 ```
 git checkout main && git pull
-git checkout -b ap-10-all-in-one
+git checkout -b ap-13-texterkennung
 claude
 ```
 
 In der Sitzung:
 
 ```
-Lies docs/SPEC.md und docs/ap/AP-10-all-in-one.md und arbeite AP-10 ab.
+Lies docs/SPEC.md und docs/ap/AP-13-texterkennung.md und arbeite AP-13 ab.
 Halte dich an CLAUDE.md. Bei Unklarheit: abbrechen und fragen.
 ```
 
@@ -84,12 +105,15 @@ nachtragen.
 ```
 AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬── AP-8
                        │          │          └── AP-9
-                       │          └── AP-11 ── AP-3 ── AP-6
+                       │          └── AP-11 ──┬── AP-3 ──┬── AP-6
+                       │                      │          └── AP-15 ── AP-14
+                       │                      └── AP-13
                        └── AP-7 ──┬── AP-10
                                   └── AP-12
 ```
 
-AP-6 braucht AP-3 und AP-4. AP-8 braucht AP-4 und AP-7.
+AP-6 braucht AP-3 und AP-4. AP-8 braucht AP-4 und AP-7. AP-13 braucht
+zusätzlich AP-12, weil es die CI ändert.
 AP-10 ist optional und nur für Instanzen ohne eigenen Reverse Proxy.
 
 ## Wegweiser

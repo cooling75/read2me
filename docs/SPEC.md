@@ -110,6 +110,7 @@ Alle unter `/api`, außer den letzten vier.
 | POST | /api/books/{book_id}/pages | owner | multipart, Feld `files`, mehrere Bilder |
 | PATCH | /api/books/{book_id}/pages | owner | Body `{"order": [page_id, ...]}` |
 | PATCH | /api/pages/{page_id} | owner | Body `{"text": str\|null, "question": str\|null}` |
+| POST | /api/pages/{page_id}/ocr | owner | erkennt den Text der Seite, speichert nichts (siehe Texterkennung) |
 | POST | /api/sessions | owner | Body `{"book_id": str}`, liefert `{"session_id", "reader_url", "invite_url"}` |
 | POST | /api/sessions/{session_id}/close | owner | Sitzung beenden |
 | GET | /api/invite | Sitzungstoken | liefert `{"session_id", "book_id", "role"}` |
@@ -158,6 +159,7 @@ Anmeldeprüfung. Ein Upload trägt damit höchstens drei Bilder in voller Größ
 | POST /api/books/{book_id}/pages | 201 | Buch mit Seiten |
 | PATCH /api/books/{book_id}/pages | 200 | Buch mit Seiten |
 | PATCH /api/pages/{page_id} | 200 | Seite |
+| POST /api/pages/{page_id}/ocr | 200 | `{"text": str}`, leer, wenn nichts erkannt wurde |
 | POST /api/sessions | 201 | `{"session_id", "reader_url", "invite_url"}` |
 | POST /api/sessions/{session_id}/close | 204 | leer |
 | GET /api/invite | 200 | `{"session_id", "book_id", "role"}` |
@@ -172,13 +174,118 @@ sortiert. Seite: `{"id", "book_id", "index", "width", "height", "text",
 
 Ein Bild, das sich nicht lesen lässt, beantwortet der Upload mit 422.
 
+## Texterkennung
+
+`POST /api/pages/{page_id}/ocr` liest den Text aus dem gespeicherten Bild
+`{index}_1920.webp` der Seite und liefert ihn als Vorschlag. Gespeichert wird
+nichts; übernommen wird der Text wie jeder andere über
+`PATCH /api/pages/{page_id}`.
+
+- Werkzeug ist Tesseract 5 mit dem Sprachpaket `deu`, aufgerufen als Programm
+  ohne Shell: `tesseract stdin stdout -l deu --psm 3`. Das Bild geht als PNG
+  über stdin. Es gibt kein Python-Paket für Tesseract.
+- Höchstens eine Erkennung gleichzeitig je Instanz; weitere Anfragen warten.
+  Zeitlimit 60 Sekunden. Fehlt das Programm, endet es mit einem Fehler oder
+  läuft das Zeitlimit ab, antwortet der Server mit 503, ohne Details.
+- Die Ausgabe wird so nachbearbeitet:
+  1. Jede Zeile wird an Anfang und Ende von Leerraum befreit. Leere Zeilen
+     trennen Absätze.
+  2. Innerhalb eines Absatzes werden Zeilen mit einem Leerzeichen verbunden.
+     Endet eine Zeile auf `-`, folgt die nächste ohne Leerzeichen; beginnt sie
+     mit einem Kleinbuchstaben, entfällt der Strich (`Garten-` und `zwerg`
+     ergeben `Gartenzwerg`, `E-` und `Mail` ergeben `E-Mail`).
+  3. Absätze, die nur aus Ziffern bestehen (Seitenzahlen), entfallen.
+  4. Endet ein Absatz nicht auf eines der Zeichen `. ! ? … : “ ” " « »` und
+     beginnt der nächste mit einem Kleinbuchstaben, werden beide nach Regel 2
+     verbunden.
+  5. Im Ergebnis trennt genau ein Zeilenumbruch die Absätze. Wurde nichts
+     erkannt, ist das Ergebnis `""`.
+- Der erkannte Text und die Ausgabe von Tesseract kommen nie ins Log.
+
+## Import über einen Link
+
+Ein Buch kann statt aus Fotos auch aus dem Digitalisat einer Bibliothek
+entstehen. Das passiert ganz im Browser: Er lädt Manifest und Bilder direkt
+bei der Bibliothek und übergibt die Bilder dem Import aus Fotos. Der Server
+von read2me ruft nichts ab; einen eigenen Endpunkt gibt es nicht.
+
+Erkannte Quellen, alle nach dem Standard IIIF:
+
+| Quelle | Link aus der Ansicht | Manifest |
+| --- | --- | --- |
+| Bayerische Staatsbibliothek | `https://www.digitale-sammlungen.de/{de\|en}/view/{id}` | `https://api.digitale-sammlungen.de/iiif/presentation/v2/{id}/manifest` |
+| UB Heidelberg | `https://digi.ub.uni-heidelberg.de/diglit/{id}` | `https://digi.ub.uni-heidelberg.de/diglit/iiif/{id}/manifest.json` |
+| Internet Archive | `https://archive.org/details/{id}` | `https://iiif.archive.org/iiif/3/{id}/manifest.json` |
+
+- `{id}` beginnt mit einem Buchstaben oder einer Ziffer und besteht aus
+  Buchstaben, Ziffern, `_`, `-` und `.`. Weitere Pfadteile, Abfrage und Anker
+  nach `{id}` werden ignoriert, etwa `?page=3` oder `/0005`. Die
+  Manifest-Adresse selbst wird ebenfalls angenommen.
+- Der Host muss genau übereinstimmen. Alles andere lehnt die Seite ab: andere
+  Hosts, `http`, Benutzer oder Port in der Adresse.
+- Gesucht wird bei der Bibliothek selbst. Die Importseite zeigt je Quelle einen
+  Knopf, der deren Startseite in einem neuen Tab öffnet
+  (`rel="noopener noreferrer"`): `https://www.digitale-sammlungen.de/de/`,
+  `https://digi.ub.uni-heidelberg.de/` und `https://archive.org/details/texts`.
+  read2me selbst hat keine Suche und keine Liste von Büchern.
+- Manifeste nach IIIF Presentation API 2 oder 3. Aus jedem Canvas wird das
+  erste Bild eine Seite. Ist das Bild laut Manifest breiter als 1920 Pixel,
+  lautet die Adresse `{service}/full/1920,/0/default.jpg`, sonst
+  `{service}/full/full/0/default.jpg` bei einem Image-Service nach Image API 2
+  und `{service}/full/max/0/default.jpg` nach Image API 3. Ohne Image-Service
+  gilt die Bildadresse aus dem Manifest.
+- Jeder Abruf geht über `https`, mit `credentials: "omit"` und
+  `referrerPolicy: "no-referrer"`. Ein übernommenes Bild ist höchstens 15 MiB
+  groß und vom Typ `image/jpeg`, `image/png` oder `image/webp`.
+- Texte aus dem Manifest (`label`, `rights` oder `license`, `requiredStatement`
+  oder `attribution`) sind fremde Eingaben. Sie erscheinen nur als Text, nie
+  als HTML. Ein leerer Titel wird aus `label` vorbelegt, gekürzt auf 200
+  Zeichen. Rechte und Hinweis stehen sichtbar, bevor etwas übernommen wird.
+- Übernommen wird das Werk nach „Lange Werke“. Die Seiten werden nacheinander
+  geladen und in der Reihenfolge des Werks dem Import aus Fotos übergeben. Eine
+  Seite, die sich nicht laden lässt, wird übersprungen und gemeldet.
+
+## Import aus einem PDF
+
+Auch ein PDF wird ganz im Browser zu Seiten, etwa der Scan einer
+Scanner-App oder das PDF einer Bibliothek. Der Server bleibt unverändert;
+einen eigenen Endpunkt gibt es nicht.
+
+- Werkzeug ist PDF.js (`pdfjs-dist`), mindestens Version 4.2.67 wegen
+  CVE-2024-4367, mit der Option `isEvalSupported: false`. Es wird erst geladen,
+  wenn jemand ein PDF wählt, und kommt samt Worker vom eigenen Server, nie von
+  einem CDN. Beim Lesen eines PDFs geht kein Abruf an einen anderen Server.
+- PDFs mit Passwort und PDFs über 200 MiB lehnt die Seite ab.
+- Jede Seite wird einzeln auf 1920 Pixel Breite gerendert, als JPEG mit
+  Qualität 0,9 gespeichert und dem Import aus Fotos übergeben, in der
+  Reihenfolge des PDFs. Welche Seiten, regelt „Lange Werke“.
+- Textebene: Zeilen entstehen aus den Textstücken von `getTextContent()`
+  (`hasEOL`). Ein neuer Absatz beginnt, wo der senkrechte Abstand zweier Zeilen
+  größer ist als das 1,5-Fache des mittleren Zeilenabstands der Seite
+  (Median). Danach gelten die Regeln 2 bis 5 aus „Texterkennung“.
+- Hat mindestens eine Seite Text, bietet die Seite an, ihn als Vorlesetext zu
+  übernehmen (Checkbox, vorausgewählt). Der Text bleibt an seiner Seite, auch
+  beim Zuschneiden, Drehen und Sortieren, und fällt mit ihr weg. Nach dem
+  Hochladen wird er über `PATCH /api/pages/{page_id}` gespeichert, `question`
+  ist dabei `null`. Schlägt das fehl, bleibt das Buch bestehen, und die Seite
+  meldet, dass Texte fehlen.
+
+## Lange Werke
+
+Gilt für den Import über einen Link und aus einem PDF. Ein Werk mit höchstens
+so vielen Seiten, wie im Editor noch Platz ist (60 abzüglich der schon
+gewählten Seiten), wird ganz übernommen. Sonst gibt man einen Bereich „Seiten
+von … bis …“ an, der höchstens so viele Seiten umfasst; vorbelegt ist er ab
+Seite 1. Gezählt wird ab 1 in der Reihenfolge des Werks, bei Bibliotheken also
+wie die Scans in der Ansicht der Bibliothek.
+
 ## Frontend-Adressen
 
 | Adresse | Seite | Paket |
 | --- | --- | --- |
 | `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen | AP-11 |
-| `/#/import` | Buch importieren | AP-3 |
-| `/#/books/{book_id}` | Texte und Fragen je Seite | AP-11 |
+| `/#/import` | Buch importieren, aus Fotos, einem PDF oder über einen Link | AP-3, AP-15, AP-14 |
+| `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung | AP-11, AP-13 |
 | `/invite/{token}` | Leseansicht | AP-6 |
 
 Die Seiten des Owners verwenden Hash-Adressen. Der Teil nach `#` erreicht den
@@ -263,3 +370,4 @@ Regeln:
 - Nicht gefunden oder nicht berechtigt: 404, gleicher Antwortkörper.
 - Obergrenze überschritten: 413.
 - Rate Limit: 429.
+- Texterkennung nicht möglich: 503, ohne Details.
