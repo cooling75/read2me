@@ -149,7 +149,9 @@ button {
   }
 }
 
-.hint {
+/* Nur in der Leseansicht: Die Seiten des Owners nutzen .hint für einfache Statuszeilen. */
+.child .hint,
+.reader .hint {
   position: fixed;
   top: calc(8px + env(safe-area-inset-top, 0px));
   left: 50%;
@@ -165,7 +167,8 @@ button {
   z-index: 10;
 }
 
-.hint[hidden] {
+.child .hint[hidden],
+.reader .hint[hidden] {
   display: none;
 }
 
