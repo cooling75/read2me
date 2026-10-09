@@ -2124,6 +2124,80 @@ describe("Aus einer Bibliothek", () => {
     expect(pdfPanel(root).textContent).toContain("Hinweis: Das Manifest nennt keinen.");
   });
 
+  describe("geschützte Werke", () => {
+    const PROTECTED = { rights: "https://rightsstatements.org/vocab/InC/1.0/" };
+
+    function warning(root: HTMLElement): HTMLElement {
+      return root.querySelector<HTMLElement>(".link-warning")!;
+    }
+
+    test("ein als „In Copyright“ gekennzeichnetes Werk zeigt eine deutliche Warnung", async () => {
+      installServer();
+      installLibrary(libraryManifest(2, PROTECTED));
+      const root = await openPage();
+
+      await loadLink(root, BOOK_LINK);
+
+      expect(warning(root).hidden).toBe(false);
+      expect(warning(root).textContent).toContain("urheberrechtlich geschützt");
+    });
+
+    test("ein gemeinfreies Werk zeigt keine Warnung und fragt nicht", async () => {
+      installServer();
+      const library = installLibrary(libraryManifest(2), 2);
+      const confirm = vi.spyOn(window, "confirm");
+      const root = await openPage();
+
+      await loadLink(root, BOOK_LINK);
+      await takeLink(root);
+
+      expect(warning(root).hidden).toBe(true);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(library.calls).toHaveLength(3);
+    });
+
+    test("„Übernehmen“ fragt vorher nach; bei „Abbrechen“ wird nichts geladen", async () => {
+      installServer();
+      const library = installLibrary(libraryManifest(2, PROTECTED), 2);
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const root = await openPage();
+
+      await loadLink(root, BOOK_LINK);
+      await takeLink(root);
+
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(library.calls).toHaveLength(1);
+      expect(root.querySelectorAll(".tile")).toHaveLength(0);
+      expect(pdfPanel(root).hidden).toBe(false);
+    });
+
+    test("bei „OK“ wird übernommen wie sonst", async () => {
+      installServer();
+      const library = installLibrary(libraryManifest(2, PROTECTED), 2);
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const root = await openPage();
+
+      await loadLink(root, BOOK_LINK);
+      await takeLink(root);
+
+      expect(library.calls).toHaveLength(3);
+      await vi.waitFor(() => expect(root.querySelectorAll(".tile")).toHaveLength(2));
+    });
+
+    test("ein danach geladenes gemeinfreies Werk zeigt die Warnung nicht mehr", async () => {
+      installServer();
+      const library = installLibrary(libraryManifest(2, PROTECTED));
+      const root = await openPage();
+      await loadLink(root, BOOK_LINK);
+      expect(warning(root).hidden).toBe(false);
+
+      library.answers.set(BOOK_MANIFEST, () => Response.json(libraryManifest(2)));
+      await loadLink(root, BOOK_LINK);
+
+      expect(warning(root).hidden).toBe(true);
+    });
+  });
+
   test("der Titel wird vorbelegt, wenn das Feld leer ist, sonst nicht", async () => {
     installServer();
     installLibrary(libraryManifest(2));

@@ -241,6 +241,10 @@ Erkannte Quellen, alle nach dem Standard IIIF:
   oder `attribution`) sind fremde Eingaben. Sie erscheinen nur als Text, nie
   als HTML. Ein leerer Titel wird aus `label` vorbelegt, gekürzt auf 200
   Zeichen. Rechte und Hinweis stehen sichtbar, bevor etwas übernommen wird.
+- Nennen die Rechte „In Copyright“ von rightsstatements.org
+  (`…/vocab/InC…` oder `…/page/InC…`, auch Varianten wie `InC-EDU`), steht
+  über den Rechten eine deutliche Warnung, und „Übernehmen“ fragt vorher
+  nach. Bei „Abbrechen“ wird nichts geladen.
 - Übernommen wird das Werk nach „Lange Werke“. Die Seiten werden nacheinander
   geladen und in der Reihenfolge des Werks dem Import aus Fotos übergeben. Eine
   Seite, die sich nicht laden lässt, wird übersprungen und gemeldet.

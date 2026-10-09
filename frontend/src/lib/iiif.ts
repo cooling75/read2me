@@ -271,6 +271,16 @@ export function parseManifest(data: unknown): Manifest {
   };
 }
 
+/**
+ * „In Copyright“ nach rightsstatements.org, auch in den Varianten wie `InC-EDU` oder
+ * `InC-OW-EU`. Solche Werke sind nach Angabe der Bibliothek urheberrechtlich geschützt.
+ */
+const IN_COPYRIGHT = /^https?:\/\/rightsstatements\.org\/(?:vocab|page)\/InC(?:-[A-Z]+)*\//i;
+
+export function isInCopyright(rights: string): boolean {
+  return IN_COPYRIGHT.test(rights.trim());
+}
+
 // ---------- Abrufen ----------
 
 function assertHttps(address: string): URL {

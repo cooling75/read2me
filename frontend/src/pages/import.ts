@@ -13,7 +13,7 @@ import {
   unedited,
 } from "../lib/crop";
 import type { Edit, Handle, Size, Thumbnail } from "../lib/crop";
-import { LIBRARIES, loadImage, loadManifest, parseLibraryLink } from "../lib/iiif";
+import { LIBRARIES, isInCopyright, loadImage, loadManifest, parseLibraryLink } from "../lib/iiif";
 import type { Manifest } from "../lib/iiif";
 import { MAX_PDF_BYTES, PdfError, openPdf } from "../lib/pdf";
 import type { PdfDocument } from "../lib/pdf";
@@ -86,6 +86,12 @@ const UNKNOWN_LINK = `Dieser Link gehört zu keiner Bibliothek, die read2me kenn
   (library) => library.name,
 ).join(", ")}.`;
 
+const PROTECTED_WORK =
+  "Achtung: Die Bibliothek kennzeichnet dieses Werk als urheberrechtlich geschützt („In Copyright“). " +
+  "read2me ist nur für gemeinfreie Werke gedacht.";
+const PROTECTED_CONFIRM =
+  "Die Bibliothek kennzeichnet dieses Werk als urheberrechtlich geschützt. Trotzdem übernehmen?";
+
 /** Eine Zahl aus einem Eingabefeld; `fallback`, wenn das Feld leer oder keine Zahl ist. */
 function numberOr(value: string, fallback: number): number {
   const parsed = Number.parseInt(value, 10);
@@ -153,7 +159,10 @@ export function mount(root: HTMLElement): void {
   // Rechte und Hinweis der Bibliothek; nur beim Import über einen Link sichtbar, nur als Text.
   const linkRights = h("p", { class: "pdf-status" });
   const linkNotice = h("p", { class: "pdf-status" });
-  const linkTerms = h("div", { class: "link-terms" }, linkRights, linkNotice);
+  // Nur, wenn die Bibliothek das Werk als geschützt kennzeichnet („In Copyright“).
+  const linkWarning = h("p", { class: "link-warning" }, PROTECTED_WORK);
+  linkWarning.hidden = true;
+  const linkTerms = h("div", { class: "link-terms" }, linkWarning, linkRights, linkNotice);
   linkTerms.hidden = true;
   // Der Bereich „Seiten von … bis …“ gilt nach „Lange Werke“ auch für den Import über einen
   // Link (AP-14); er kennt nur Seitenzahl und freien Platz, nichts vom Werk. Das Feld und der
@@ -844,6 +853,7 @@ export function mount(root: HTMLElement): void {
     }
     linkRights.textContent = `Rechte: ${manifest.rights || "Das Manifest nennt keine."}`;
     linkNotice.textContent = `Hinweis: ${manifest.notice || "Das Manifest nennt keinen."}`;
+    linkWarning.hidden = !isInCopyright(manifest.rights);
     linkTerms.hidden = false;
     pdfTextOption.hidden = true;
     rangeFrom.value = "";
@@ -857,6 +867,9 @@ export function mount(root: HTMLElement): void {
   async function takeLink(): Promise<void> {
     const open = link;
     if (open === null || preparing || uploading) {
+      return;
+    }
+    if (isInCopyright(open.rights) && !window.confirm(PROTECTED_CONFIRM)) {
       return;
     }
     const [first, last] = selectedRange();

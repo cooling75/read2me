@@ -162,6 +162,20 @@ input[type="file"]::file-selector-button {
   display: none;
 }
 
+.link-warning {
+  margin: 0 0 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border-left: 3px solid var(--rose);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--rose);
+  font-weight: 600;
+}
+
+.link-warning[hidden] {
+  display: none;
+}
+
 .pdf-panel .pdf-status {
   max-width: 100%;
   overflow-wrap: anywhere;

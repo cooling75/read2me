@@ -129,7 +129,9 @@ leer war. „Übernehmen“ holt die Seiten nacheinander; ab da geht es weiter w
 bei Fotos, Einband und Leerseiten entfernt man im Editor. Ist das Werk länger,
 als im Buch noch Platz ist, gibt man wie beim PDF den Bereich „Seiten von …
 bis …“ an. Eine Seite, die sich nicht laden lässt, wird übersprungen und
-gemeldet. Gedacht ist das nur für gemeinfreie Werke. Die Bilder lädt der
+gemeldet. Gedacht ist das nur für gemeinfreie Werke. Kennzeichnet die
+Bibliothek ein Werk als urheberrechtlich geschützt („In Copyright“), zeigt
+read2me eine Warnung und fragt vor dem Übernehmen nach. Die Bilder lädt der
 Browser direkt bei der Bibliothek; der Server von read2me ruft nichts ab.
 
 *Tipp:* Die Scanner-Funktion des Telefons begradigt die Seiten. Am iPhone

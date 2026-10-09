@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { MAX_IMAGE_BYTES, loadImage, loadManifest, parseLibraryLink, parseManifest } from "./iiif";
+import {
+  MAX_IMAGE_BYTES,
+  isInCopyright,
+  loadImage,
+  loadManifest,
+  parseLibraryLink,
+  parseManifest,
+} from "./iiif";
 
 const BSB = "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb11111111/manifest";
 const HEIDELBERG = "https://digi.ub.uni-heidelberg.de/diglit/iiif/kinder1900/manifest.json";
@@ -442,5 +449,36 @@ describe("loadImage", () => {
   test("wirft bei einem Fehlerstatus", async () => {
     stubFetch(() => new Response("weg", { status: 404, headers: { "content-type": "image/jpeg" } }));
     await expect(loadImage(ADDRESS)).rejects.toThrow();
+  });
+});
+
+describe("isInCopyright", () => {
+  test("erkennt „In Copyright“ von rightsstatements.org samt Varianten", () => {
+    for (const rights of [
+      "https://rightsstatements.org/vocab/InC/1.0/",
+      "http://rightsstatements.org/vocab/InC/1.0/",
+      "http://rightsstatements.org/page/InC/1.0/?language=de",
+      "https://rightsstatements.org/vocab/InC-EDU/1.0/",
+      "https://rightsstatements.org/vocab/InC-OW-EU/1.0/",
+      "  https://rightsstatements.org/vocab/InC-RUU/1.0/  ",
+    ]) {
+      expect(isInCopyright(rights), rights).toBe(true);
+    }
+  });
+
+  test("gemeinfreie, freie oder fehlende Angaben und ähnliche Adressen sind keine Warnung wert", () => {
+    for (const rights of [
+      "",
+      "https://creativecommons.org/publicdomain/mark/1.0/",
+      "http://creativecommons.org/publicdomain/zero/1.0/",
+      "https://creativecommons.org/licenses/by/4.0/",
+      "https://rightsstatements.org/vocab/NoC-NC/1.0/",
+      "https://rightsstatements.org/vocab/InCorrect/1.0/",
+      "https://rightsstatements.org.example.net/vocab/InC/1.0/",
+      "https://example.net/rightsstatements.org/vocab/InC/1.0/",
+      "In Copyright",
+    ]) {
+      expect(isInCopyright(rights), rights).toBe(false);
+    }
   });
 });
