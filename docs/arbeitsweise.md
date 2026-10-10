@@ -32,6 +32,7 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
 | AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
+| AP-16 | stark | Datenbank beim Start, Release-Pipeline; ein Fehler kostet Daten |
 
 Umschalten mit `/model` in der laufenden Sitzung.
 

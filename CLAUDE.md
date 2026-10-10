@@ -40,6 +40,26 @@ gehört in die Betriebskonfiguration (`.env`), niemals fest in den Code.
 6. Ein Arbeitspaket, ein Branch, ein Commit.
 7. Bei Unklarheit: abbrechen und fragen. Nichts annehmen, nichts erfinden.
 
+## Updates ohne Bruch
+
+Ein Update innerhalb einer Hauptversion heißt für den Betreiber nur: Image-Tag
+ändern, `docker compose pull`, `docker compose up -d`. Deshalb gilt für jedes
+Paket:
+
+1. Migrationen nur ergänzend. Neue Spalten haben einen Standardwert oder
+   dürfen leer sein. Tabellen und Spalten mit Daten werden nie umbenannt oder
+   gelöscht. Jede Migration läuft auf der Datenbank jedes früheren Releases
+   und fasst keine Bilddateien an.
+2. Keine Variable in `.env` wird umbenannt oder entfernt. Neue Variablen haben
+   einen Standardwert.
+3. Das Dateilayout aus `docs/SPEC.md` und das Format der Sicherungen bleiben.
+   `scripts/restore.sh` nimmt Archive aller früheren Versionen.
+4. Ein Update gelingt mit der `docker-compose.yml` des vorigen Releases.
+5. Offene Sitzungen, ihre Links und die Anmeldung des Owners überstehen ein
+   Update.
+6. Ein Bruch ist nur in einer neuen Hauptversion erlaubt, nach Rückfrage, und
+   mit Anleitung in `CHANGELOG.md`.
+
 ## Arbeitsweise
 
 Jedes Arbeitspaket liegt als eigene Datei in `docs/ap/`. Ein Paket enthält
@@ -70,6 +90,8 @@ nicht committen, sondern beheben oder fragen.
    IP-Adresse in einem Log-Aufruf?
 5. Filtert jede neue Abfrage nach `owner_id`?
 6. Steht der Branch noch auf dem des Pakets? `git branch --show-current`.
+7. Bricht die Änderung etwas für bestehende Instanzen (siehe „Updates ohne
+   Bruch“)? Wenn ja: nicht committen, sondern fragen.
 
 ## Befehle
 

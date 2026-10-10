@@ -10,6 +10,8 @@ Arbeitspaket.
 - Wer einen Link hat, darf je nach Rolle vorlesen oder zuschauen. Kein Konto,
   keine Registrierung.
 - Bilder liegen im Dateisystem, Metadaten in SQLite.
+- Der Server von read2me ruft nichts aus dem Internet ab. Abrufe bei
+  Bibliotheken macht der Browser (siehe „Import über einen Link“).
 
 ## Datenmodell
 
@@ -92,10 +94,34 @@ Wann welche Art entsteht:
 ```
 {DATA_DIR}/books/{book_id}/{index}_{width}.webp
 {DATA_DIR}/read2me.db
+{DATA_DIR}/pre-migration/read2me-{revision}-{zeit}.db
 ```
 
 `width` ist 480, 1080 oder 1920. Das Original wird nicht aufbewahrt.
-`read2me.db` ist die SQLite-Datenbank.
+`read2me.db` ist die SQLite-Datenbank. `pre-migration/` enthält Kopien der
+Datenbank von vor einer Migration (siehe „Updates“).
+
+## Updates
+
+Innerhalb einer Hauptversion ist ein Update nur ein neues Image-Tag. Daten,
+`.env` und die `docker-compose.yml` des vorigen Releases bleiben gültig; die
+Regeln stehen in `CLAUDE.md` unter „Updates ohne Bruch“.
+
+- Migrationen laufen beim Start. Steht mindestens eine an und hat die
+  Datenbank schon einen Stand, kopiert der Server sie vorher mit der
+  SQLite-Sicherungsfunktion nach
+  `{DATA_DIR}/pre-migration/read2me-{revision}-{zeit}.db`. `{revision}` ist der
+  bisherige Stand, `{zeit}` die Zeit in UTC als `YYYYMMDDTHHMMSSZ`. Ohne Kopie
+  keine Migration: Schlägt die Kopie fehl, startet der Server nicht. Es
+  bleiben die fünf neuesten Kopien.
+- Jedes Release veröffentlicht das Image zusätzlich unter seiner
+  Hauptversion, etwa `:1`. Wer dieses Tag einträgt, bekommt mit
+  `docker compose pull` alle kompatiblen Updates.
+- Die Notizen eines Releases kommen aus `CHANGELOG.md`, Abschnitt
+  `## {version}`, mit einer Zeile „Beim Update zu tun: …“. Fehlt der
+  Abschnitt, scheitert das Release.
+- Vor jedem Release startet ein Test das zuletzt veröffentlichte Image, legt
+  Daten an und startet dann das neue Image auf denselben Daten.
 
 ## HTTP-Endpunkte
 
