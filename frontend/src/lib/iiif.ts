@@ -20,11 +20,11 @@ const IMAGE_TYPES: Record<string, string> = {
 const IMAGE_API_3_CONTEXT = "http://iiif.io/api/image/3/context.json";
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** Die erkannten Bibliotheken mit der Startseite, bei der man das Buch sucht. */
+/** Die Bibliotheken, deren Links read2me erkennt. */
 export const LIBRARIES = [
-  { name: "Bayerische Staatsbibliothek", home: "https://www.digitale-sammlungen.de/de/" },
-  { name: "UB Heidelberg", home: "https://digi.ub.uni-heidelberg.de/" },
-  { name: "Internet Archive", home: "https://archive.org/details/texts" },
+  { name: "Bayerische Staatsbibliothek" },
+  { name: "UB Heidelberg" },
+  { name: "Internet Archive" },
 ] as const;
 
 /** Jeder Abruf: ohne Cookies und ohne Angabe, woher er kommt. */

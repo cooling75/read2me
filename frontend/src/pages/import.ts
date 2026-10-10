@@ -86,6 +86,16 @@ const UNKNOWN_LINK = `Dieser Link gehört zu keiner Bibliothek, die read2me kenn
   (library) => library.name,
 ).join(", ")}.`;
 
+/** Seiten mit kostenlosen Bilderbüchern. Dort als PDF laden, dann „Aus einem PDF“. */
+const PICTURE_BOOK_SITES = [
+  { name: "bilingual-picturebooks.org", home: "https://www.bilingual-picturebooks.org/" },
+  { name: "einfachvorlesen.de", home: "https://www.einfachvorlesen.de/" },
+] as const;
+const PICTURE_BOOKS_HINT =
+  "Kostenlose Bilderbücher gibt es zum Beispiel hier. Dort das Buch als PDF herunterladen " +
+  "oder drucken und „Als PDF speichern“, dann oben wählen. Diese Bücher sind nicht " +
+  "gemeinfrei; es gelten die Bedingungen der jeweiligen Seite.";
+
 const PROTECTED_WORK =
   "Achtung: Die Bibliothek kennzeichnet dieses Werk als urheberrechtlich geschützt („In Copyright“). " +
   "read2me ist nur für gemeinfreie Werke gedacht.";
@@ -205,17 +215,6 @@ export function mount(root: HTMLElement): void {
     spellcheck: "false",
   });
   const linkLoad = h("button", { type: "button", class: "btn" }, "Laden");
-  const libraries = h(
-    "div",
-    { class: "library-links" },
-    ...LIBRARIES.map((library) =>
-      h(
-        "a",
-        { class: "btn", href: library.home, target: "_blank", rel: "noopener noreferrer" },
-        library.name,
-      ),
-    ),
-  );
   const linkField = h(
     "div",
     { class: "link-field" },
@@ -231,15 +230,38 @@ export function mount(root: HTMLElement): void {
     "div",
     { class: "library" },
     h("p", { class: "library-title" }, "Aus einer Bibliothek"),
-    h("p", { class: "pdf-status" }, "Das Buch dort suchen, dann den Link hier einfügen:"),
-    libraries,
+    h(
+      "p",
+      { class: "pdf-status" },
+      `Den Link aus der Ansicht einer Bibliothek einfügen: ${LIBRARIES.map(
+        (known) => known.name,
+      ).join(", ")}.`,
+    ),
     linkField,
   );
   const summary = h("p", { class: "hint", role: "status" });
   const tiles = h("ol", { class: "tiles" });
   const error = h("p", { class: "error", role: "alert" });
   const submit = h("button", { type: "submit", class: "btn primary" }, "Buch hochladen");
-  const pdfField = h("div", {}, h("label", { for: "book-pdf" }, "Aus einem PDF"), pdfInput);
+  const pdfSources = h(
+    "div",
+    { class: "pdf-sources" },
+    h("p", { class: "pdf-status" }, PICTURE_BOOKS_HINT),
+    h(
+      "div",
+      { class: "source-links" },
+      ...PICTURE_BOOK_SITES.map((site) =>
+        h("a", { class: "btn", href: site.home, target: "_blank", rel: "noopener noreferrer" }, site.name),
+      ),
+    ),
+  );
+  const pdfField = h(
+    "div",
+    {},
+    h("label", { for: "book-pdf" }, "Aus einem PDF"),
+    pdfInput,
+    pdfSources,
+  );
   const fields = h(
     "fieldset",
     { class: "import-fields" },

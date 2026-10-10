@@ -2043,26 +2043,39 @@ function libraryTitle(root: HTMLElement): HTMLInputElement {
 }
 
 describe("Aus einer Bibliothek", () => {
-  test("zeigt drei Knöpfe zu den Bibliotheken, jeder in einem neuen Tab", async () => {
+  test("die einzigen Links nach außen sind zwei Seiten mit Bilderbüchern beim PDF, jeder in einem neuen Tab", async () => {
     installServer();
     const root = await openPage();
 
-    const links = [...root.querySelectorAll<HTMLAnchorElement>(".library-links a")];
+    const links = [...root.querySelectorAll<HTMLAnchorElement>("a[target]")];
 
     expect(links.map((link) => link.href)).toEqual([
-      "https://www.digitale-sammlungen.de/de/",
-      "https://digi.ub.uni-heidelberg.de/",
-      "https://archive.org/details/texts",
+      "https://www.bilingual-picturebooks.org/",
+      "https://www.einfachvorlesen.de/",
     ]);
     expect(links.map((link) => link.textContent)).toEqual([
-      "Bayerische Staatsbibliothek",
-      "UB Heidelberg",
-      "Internet Archive",
+      "bilingual-picturebooks.org",
+      "einfachvorlesen.de",
     ]);
     for (const link of links) {
       expect(link.target).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.closest(".pdf-sources")).not.toBeNull();
     }
+    expect(root.querySelector(".pdf-sources")!.textContent).toContain("als PDF herunterladen");
+    expect(root.querySelector(".pdf-sources")!.textContent).toContain("nicht gemeinfrei");
+  });
+
+  test("die Bibliotheken stehen als Text beim Linkfeld, ohne Knöpfe", async () => {
+    installServer();
+    const root = await openPage();
+
+    const library = root.querySelector(".library")!;
+
+    expect(library.querySelectorAll("a")).toHaveLength(0);
+    expect(library.textContent).toContain(
+      "Den Link aus der Ansicht einer Bibliothek einfügen: Bayerische Staatsbibliothek, UB Heidelberg, Internet Archive.",
+    );
   });
 
   test("hat ein beschriftetes Linkfeld, einen Knopf „Laden“ und den Hinweis zu gemeinfreien Werken", async () => {

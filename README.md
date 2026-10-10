@@ -117,12 +117,20 @@ Seite. Das Lesen des PDFs geschieht im Browser, der Server bekommt nur die
 fertigen Bilder und Texte. PDFs mit Passwort und über 200 MiB nimmt read2me
 nicht an.
 
-**Buch aus einer Bibliothek.** Auf der Importseite unter „Aus einer
-Bibliothek“ das Buch bei der Bibliothek suchen. Drei Quellen sind möglich: die
-Bayerische Staatsbibliothek (digitale-sammlungen.de), die UB Heidelberg
-(digi.ub.uni-heidelberg.de) und das Internet Archive (archive.org). Die drei
-Knöpfe öffnen deren Startseite in einem neuen Tab; read2me hat selbst keine
-Suche. Den Link aus der Ansicht des Buchs bei „Link zum Buch“ einfügen und
+*Kostenlose Bilderbücher* gibt es zum Beispiel bei bilingual-picturebooks.org
+(zweisprachige Bilderbücher) und bei einfachvorlesen.de (jede Woche neue
+Vorlesegeschichten der Stiftung Lesen). Die Importseite verlinkt beide unter
+„Aus einem PDF“. Dort das Buch als PDF herunterladen oder drucken und „Als PDF
+speichern“ wählen, dann das PDF in read2me wählen. Diese Bücher sind nicht
+gemeinfrei; es gelten die Bedingungen der jeweiligen Seite.
+
+**Buch aus einer Bibliothek.** Das Buch auf der Seite einer Bibliothek
+suchen. Drei Quellen sind möglich: die Bayerische Staatsbibliothek
+(digitale-sammlungen.de), die UB Heidelberg (digi.ub.uni-heidelberg.de) und das
+Internet Archive (archive.org); read2me hat selbst keine Suche. Alte
+Kinderbücher sammelt das Internet Archive in der „Children's Library“
+(archive.org/details/iacl). Auf der Importseite unter „Aus einer Bibliothek“
+den Link aus der Ansicht des Buchs bei „Link zum Buch“ einfügen und
 „Laden“ wählen. Dann stehen dort die Seitenzahl sowie die Rechte und der
 Hinweis, die die Bibliothek nennt, und der Titel ist vorbelegt, wenn das Feld
 leer war. „Übernehmen“ holt die Seiten nacheinander; ab da geht es weiter wie

@@ -223,11 +223,9 @@ Erkannte Quellen, alle nach dem Standard IIIF:
   Manifest-Adresse selbst wird ebenfalls angenommen.
 - Der Host muss genau übereinstimmen. Alles andere lehnt die Seite ab: andere
   Hosts, `http`, Benutzer oder Port in der Adresse.
-- Gesucht wird bei der Bibliothek selbst. Die Importseite zeigt je Quelle einen
-  Knopf, der deren Startseite in einem neuen Tab öffnet
-  (`rel="noopener noreferrer"`): `https://www.digitale-sammlungen.de/de/`,
-  `https://digi.ub.uni-heidelberg.de/` und `https://archive.org/details/texts`.
-  read2me selbst hat keine Suche und keine Liste von Büchern.
+- Gesucht wird bei der Bibliothek selbst. Die Importseite nennt die drei
+  Bibliotheken beim Linkfeld als Text, ohne Knöpfe. read2me selbst hat keine
+  Suche und keine Liste von Büchern.
 - Manifeste nach IIIF Presentation API 2 oder 3. Aus jedem Canvas wird das
   erste Bild eine Seite. Ist das Bild laut Manifest breiter als 1920 Pixel,
   lautet die Adresse `{service}/full/1920,/0/default.jpg`, sonst
@@ -264,6 +262,13 @@ einen eigenen Endpunkt gibt es nicht.
   PDF.js bekommt sie über die Option `BinaryDataFactory`. Schriften, CMaps und
   Farbprofile lädt read2me nicht.
 - PDFs mit Passwort und PDFs über 200 MiB lehnt die Seite ab.
+- Unter dem Dateifeld nennt die Importseite zwei Seiten mit kostenlosen
+  Bilderbüchern als Knöpfe, die in einem neuen Tab öffnen
+  (`rel="noopener noreferrer"`): `https://www.bilingual-picturebooks.org/` und
+  `https://www.einfachvorlesen.de/`. Dazu der Hinweis, dort das Buch als PDF
+  herunterzuladen oder zu drucken und als PDF zu speichern, und dass diese
+  Bücher nicht gemeinfrei sind. Es sind die einzigen Links nach außen auf der
+  Importseite.
 - Jede Seite wird einzeln auf 1920 Pixel Breite gerendert, als JPEG mit
   Qualität 0,9 gespeichert und dem Import aus Fotos übergeben, in der
   Reihenfolge des PDFs. Welche Seiten, regelt „Lange Werke“.
