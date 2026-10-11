@@ -1,6 +1,6 @@
-"""Bücher, Seiten und Bildauslieferung für den Owner.
+"""Bücher, Seiten und Bildauslieferung für den Owner, dazu das Regal einer Sitzung.
 
-Buch und Bilder liefern auch an einen Sitzungstoken, aber nur für das Buch seiner Sitzung.
+Buch und Bilder liefern auch an einen Sitzungstoken, für jedes Buch des Owners seiner Sitzung.
 """
 
 import logging
@@ -18,7 +18,7 @@ from sqlmodel import Session as DbSession
 
 from app import images, invites, ocr
 from app import repository as repo
-from app.auth import BookOwnerId, Db, OwnerId, not_found
+from app.auth import BookOwnerId, Db, OwnerId, SessionAccess, not_found
 from app.config import get_settings
 from app.models import Book
 from app.repository import NewPage
@@ -117,6 +117,12 @@ def list_books(owner_id: OwnerId, db: Db) -> list[BookOut]:
 @router.post("/api/books", status_code=201)
 def create_book(body: BookCreate, owner_id: OwnerId, db: Db) -> BookOut:
     return _book_out(repo.create_book(db, owner_id, body.title))
+
+
+@router.get("/api/shelf")
+def shelf(access: SessionAccess, db: Db) -> list[BookOut]:
+    """Nur mit Sitzungstoken: Ein Owner-Token ist keiner und ergibt 404."""
+    return [_book_out(book) for book in repo.list_shelf_books(db, access.session.owner_id)]
 
 
 @router.get("/api/books/{book_id}")

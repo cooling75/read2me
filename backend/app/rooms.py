@@ -1,13 +1,14 @@
-"""Räume der Sitzungen im Speicher: aktuelle Seite und verbundene Clients mit ihrer Rolle.
+"""Räume der Sitzungen im Speicher: Buch, aktuelle Seite, Regal und verbundene Clients.
 
 Ein Raum entsteht beim ersten `join` und verfällt 60 Sekunden nach dem letzten
 Verlassen. Die aktuelle Seite geht höchstens alle 5 Sekunden in die Datenbank und
-einmal beim Schließen des Raums.
+einmal beim Schließen des Raums. Ein Buchwechsel über das Regal geht sofort hinein,
+samt Seite 0. Ob das Regal offen ist, steht nur hier; nach einem Neustart ist es zu.
 
 Hier entstehen auch die Ereignisse für `events.py`: `session_start` mit dem Raum,
-`session_end`, wenn er verfällt oder die Sitzung geschlossen wird, außerdem `page_turn`
-und `disconnect`. Beim Herunterfahren entsteht kein `session_end`: Die Sitzung läuft
-weiter, die Clients verbinden sich neu.
+`session_end`, wenn er verfällt oder die Sitzung geschlossen wird, außerdem `page_turn`,
+`book_change` und `disconnect`. Beim Herunterfahren entsteht kein `session_end`: Die
+Sitzung läuft weiter, die Clients verbinden sich neu.
 
 Alles hier läuft in der Ereignisschleife der Anwendung. Nur `close_session` darf aus
 einem anderen Thread kommen, etwa aus einem HTTP-Endpunkt.
@@ -44,11 +45,13 @@ class Client:
 @dataclass(eq=False)
 class Room:
     session_id: str
+    owner_id: str
     book_id: str
     page_count: int
     page: int
     saved_page: int
     clients: list[Client] = field(default_factory=list)
+    shelf: bool = False
     closed: bool = False
     last_save: float = -math.inf
     save_task: asyncio.Task[None] | None = None
@@ -64,6 +67,7 @@ class Room:
             "book_id": self.book_id,
             "page": self.page,
             "peers": len(self.clients),
+            "shelf": self.shelf,
         }
 
 
@@ -113,6 +117,7 @@ class Rooms:
         if room is None:
             room = Room(
                 session_id=session.id,
+                owner_id=session.owner_id,
                 book_id=session.book_id,
                 page_count=page_count,
                 page=session.current_page,
@@ -120,8 +125,10 @@ class Rooms:
             )
             self._rooms[session.id] = room
             self._events.record(session.id, events.SESSION_START)
-        # Seiten können hinzukommen, solange die Sitzung läuft.
-        room.page_count = page_count
+        # Seiten können hinzukommen, solange die Sitzung läuft. `page_count` gehört zum Buch,
+        # das die Prüfung in der Datenbank sah; nach einem Buchwechsel kann das ein anderes sein.
+        if session.book_id == room.book_id:
+            room.page_count = page_count
         if room.expiry_task is not None:
             room.expiry_task.cancel()
             room.expiry_task = None
@@ -149,11 +156,11 @@ class Rooms:
         await self._send_state(room)
 
     async def turn(self, client: Client, page: int) -> bool:
-        """Blättert auf `page`. False, wenn die Seite nicht im Buch liegt."""
+        """Blättert auf `page`. False bei offenem Regal oder einer Seite außerhalb des Buchs."""
         room = client.room
         if room.closed:
             return True
-        if not 0 <= page < room.page_count:
+        if room.shelf or not 0 <= page < room.page_count:
             return False
         room.page = page
         self._events.record(room.session_id, events.PAGE_TURN)
@@ -161,14 +168,63 @@ class Rooms:
         await self._send_state(room)
         return True
 
-    async def relay(self, client: Client, message: dict[str, Any]) -> None:
-        """Gibt `point` oder `wave` an alle im Raum weiter, den Absender eingeschlossen."""
+    async def relay(
+        self, client: Client, message: dict[str, Any], *, shelf: bool | None = None
+    ) -> bool:
+        """Gibt `point`, `wave` oder `wish` an alle im Raum weiter, den Absender eingeschlossen.
+
+        Mit `shelf` nur, wenn das Regal offen (True) oder zu (False) ist; sonst False.
+        """
         room = client.room
-        if room.closed:
-            return
         async with room.send_lock:
+            if room.closed:
+                return True
+            # Unter der Sperre geprüft: Nach dem `state`, der das Regal schließt, geht kein
+            # Wunsch mehr hinaus.
+            if shelf is not None and room.shelf is not shelf:
+                return False
             for other in list(room.clients):
                 await send(other.websocket, message)
+        return True
+
+    async def open_shelf(self, client: Client) -> None:
+        """Öffnet das Regal für alle; Buch und Seite bleiben. Ist es offen, ändert sich nichts."""
+        room = client.room
+        if room.closed or room.shelf:
+            return
+        room.shelf = True
+        await self._send_state(room)
+
+    async def open(self, client: Client, book_id: str) -> bool:
+        """Öffnet ein Buch aus dem Regal und schließt das Regal.
+
+        Ein anderes Buch wird das Buch der Sitzung, auf Seite 0. Beim aktuellen Buch bleibt
+        die Seite. False, wenn das Buch nicht im Regal steht.
+        """
+        room = client.room
+        if room.closed:
+            return True
+        changed = book_id != room.book_id
+        if changed:
+            accepted = await self._change_book(room, book_id)
+        else:
+            accepted = await run_in_threadpool(self._in_shelf, room.owner_id, book_id)
+        if not accepted:
+            return False
+        if room.closed or not (changed or room.shelf):
+            return True
+        room.shelf = False
+        await self._send_state(room)
+        return True
+
+    async def wish(self, client: Client, book_id: str) -> bool:
+        """Gibt einen Wunsch an alle weiter. False bei geschlossenem Regal oder fremdem Buch."""
+        room = client.room
+        if room.closed:
+            return True
+        if not room.shelf or not await run_in_threadpool(self._in_shelf, room.owner_id, book_id):
+            return False
+        return await self.relay(client, {"type": "wish", "book_id": book_id}, shelf=True)
 
     async def close(self, session_id: str) -> None:
         """Die Sitzung ist geschlossen: `bye` an alle, Verbindungen und Raum schließen."""
@@ -242,6 +298,42 @@ class Rooms:
     def _write_page(self, session_id: str, page: int) -> None:
         with DbSession(self._engine) as db:
             repo.set_current_page(db, session_id, page)
+
+    async def _change_book(self, room: Room, book_id: str) -> bool:
+        """Macht `book_id` zum Buch des Raums, auf Seite 0, und speichert beides sofort.
+
+        Die Datenbank zuerst: Wer den neuen Zustand erhält, findet das Buch auch über
+        GET /api/invite. False, wenn das Buch nicht im Regal steht.
+        """
+        async with room.write_lock:
+            if room.book_id == book_id:
+                # Ein anderes `open` desselben Buchs war schneller.
+                return True
+            # Unter der Sperre ist ein laufendes Speichern der alten Seite schon fertig; ein
+            # ausstehendes entfällt, damit es die neue Seite nicht überschreibt.
+            if room.save_task is not None:
+                room.save_task.cancel()
+                room.save_task = None
+            page_count = await run_in_threadpool(
+                self._write_book, room.session_id, room.owner_id, book_id
+            )
+            if page_count is None:
+                return False
+            room.book_id, room.page, room.page_count = book_id, 0, page_count
+            room.saved_page = 0
+            room.last_save = self._loop.time()
+        if not room.closed:
+            self._events.record(room.session_id, events.BOOK_CHANGE)
+        return True
+
+    def _write_book(self, session_id: str, owner_id: str, book_id: str) -> int | None:
+        with DbSession(self._engine) as db:
+            book = repo.change_session_book(db, owner_id, session_id, book_id)
+            return None if book is None else book.page_count
+
+    def _in_shelf(self, owner_id: str, book_id: str) -> bool:
+        with DbSession(self._engine) as db:
+            return repo.get_shelf_book(db, owner_id, book_id) is not None
 
     def _discard(self, room: Room) -> None:
         """Der Raum ist aus `_rooms` entfernt: ausstehende Zeitgeber abbrechen."""

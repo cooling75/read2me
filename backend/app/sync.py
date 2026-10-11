@@ -50,12 +50,26 @@ class Wave(_Message):
     type: Literal["wave"]
 
 
+class Shelf(_Message):
+    type: Literal["shelf"]
+
+
+class Open(_Message):
+    type: Literal["open"]
+    book_id: str
+
+
+class Wish(_Message):
+    type: Literal["wish"]
+    book_id: str
+
+
 class Bye(_Message):
     type: Literal["bye"]
     reason: Literal["closed"]
 
 
-Incoming = Join | Turn | Point | Wave | Bye
+Incoming = Join | Turn | Point | Wave | Shelf | Open | Wish | Bye
 _incoming: TypeAdapter[Incoming] = TypeAdapter(Annotated[Incoming, Field(discriminator="type")])
 
 
@@ -141,8 +155,8 @@ async def _serve(client: rooms.Client, registry: rooms.Rooms) -> None:
     websocket = client.websocket
     while True:
         message = await _receive(websocket)
-        if isinstance(message, Turn | Point) and client.role != invites.READER:
-            # Verworfen, ohne Antwort; die Verbindung bleibt. Kein Inhalt, kein Token.
+        if isinstance(message, Turn | Point | Shelf | Open) and client.role != invites.READER:
+            # Verworfen, ohne Antwort; die Verbindung bleibt. Kein Inhalt, kein Token, kein Buch.
             session_id = client.room.session_id
             logger.warning(
                 "message_rejected session_id=%s role=%s",
@@ -156,9 +170,18 @@ async def _serve(client: rooms.Client, registry: rooms.Rooms) -> None:
                 if not await registry.turn(client, page):
                     await rooms.send(websocket, MALFORMED)
             case Point(x=x, y=y):
-                await registry.relay(client, {"type": "point", "x": x, "y": y})
+                if not await registry.relay(client, {"type": "point", "x": x, "y": y}, shelf=False):
+                    await rooms.send(websocket, MALFORMED)
             case Wave():
                 await registry.relay(client, {"type": "wave"})
+            case Shelf():
+                await registry.open_shelf(client)
+            case Open(book_id=book_id):
+                if not await registry.open(client, book_id):
+                    await rooms.send(websocket, MALFORMED)
+            case Wish(book_id=book_id):
+                if not await registry.wish(client, book_id):
+                    await rooms.send(websocket, MALFORMED)
             case Bye():
                 await registry.leave(client, orderly=True)
                 await rooms.close(websocket)

@@ -65,18 +65,17 @@ def require_session(request: Request, db: Db) -> invites.Access:
     return access
 
 
-def require_book_access(book_id: str, request: Request, db: Db) -> str:
-    """`owner_id` für den Owner oder für einen Sitzungstoken zu genau diesem Buch; sonst 404.
+def require_book_access(request: Request, db: Db) -> str:
+    """`owner_id` für den Owner oder für einen gültigen Sitzungstoken; sonst 404.
 
-    Mit Sitzungstoken ist es die `owner_id` der Sitzung, nach der die Abfrage filtert.
+    Mit Sitzungstoken ist es die `owner_id` der Sitzung, nach der die Abfrage filtert. Er
+    darf damit jedes Buch dieses Owners lesen, damit das Regal funktioniert; ein Buch eines
+    anderen Owners findet die Abfrage nicht.
     """
     if _is_owner(request):
         owner_id: str = request.app.state.owner_id
         return owner_id
-    access = require_session(request, db)
-    if access.session.book_id != book_id:
-        raise not_found()
-    return access.session.owner_id
+    return require_session(request, db).session.owner_id
 
 
 SessionAccess = Annotated[invites.Access, Depends(require_session)]

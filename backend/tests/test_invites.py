@@ -346,15 +346,13 @@ def test_plaintext_token_never_appears_in_logs(
 def test_token_for_session_a_does_not_work_for_session_b(client: TestClient) -> None:
     book_a, book_b = _book(client, "Buch A"), _book(client, "Buch B")
     a, b = _start(client, book_a), _start(client, book_b)
-    unknown_route = client.get("/api/gibt-es-nicht").json()
 
     for token in (a.reader, a.listener):
         invite = client.get("/api/invite", headers=_bearer(token)).json()
         assert (invite["session_id"], invite["book_id"]) == (a.session_id, book_a)
+        # Das Buch von B liest A seit AP-17 trotzdem: Es gehört demselben Owner (Regal).
         for url in (f"/api/books/{book_b}", f"/media/books/{book_b}/0_480.webp"):
-            response = client.get(url, headers=_bearer(token))
-            assert response.status_code == 404, url
-            assert response.json() == unknown_route, url
+            assert client.get(url, headers=_bearer(token)).status_code == 200, url
 
     # Schließen von B betrifft nur die Token von B.
     assert _close(client, b.session_id).status_code == 204
@@ -379,11 +377,11 @@ def test_token_stays_bound_to_its_session_on_the_same_book(client: TestClient) -
         _assert_accepted(client, token, book_id)
 
 
-# --- Akzeptanz: Buch und Bilder nur für das Buch der Sitzung -------------
+# --- Akzeptanz: Buch und Bilder nur für Bücher des Owners der Sitzung -----
 
 
 @pytest.mark.parametrize("role", ["reader", "listener"])
-def test_session_token_opens_book_and_media_only_for_its_book(
+def test_session_token_opens_book_and_media_only_for_books_of_its_owner(
     client: TestClient, db: DbSession, data_dir: Path, role: str
 ) -> None:
     book_id = _book(client, pages=2)
@@ -401,11 +399,12 @@ def test_session_token_opens_book_and_media_only_for_its_book(
             media = client.get(f"/media/books/{book_id}/{index}_{width}.webp", headers=headers)
             assert media.status_code == 200
             assert media.content == images.page_path(directory, index, width).read_bytes()
+    # Seit AP-17 auch jedes andere Buch des Owners, für das Regal.
+    for url in (f"/api/books/{other_id}", f"/media/books/{other_id}/0_480.webp"):
+        assert client.get(url, headers=headers).status_code == 200, url
 
     unknown_route = client.get("/api/gibt-es-nicht").json()
     for url in (
-        f"/api/books/{other_id}",
-        f"/media/books/{other_id}/0_480.webp",
         f"/api/books/{foreign_id}",
         f"/media/books/{foreign_id}/0_480.webp",
         f"/media/books/{book_id}/2_480.webp",

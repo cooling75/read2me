@@ -62,6 +62,24 @@ def get_book(db: DbSession, owner_id: str, book_id: str) -> Book | None:
     return db.exec(statement).first()
 
 
+def list_shelf_books(db: DbSession, owner_id: str) -> list[Book]:
+    """Das Regal: die Bücher des owners mit mindestens einer Seite, sortiert wie `list_books`."""
+    statement = (
+        select(Book)
+        .where(Book.owner_id == owner_id, col(Book.page_count) > 0)
+        .order_by(col(Book.created_at))
+    )
+    return list(db.exec(statement))
+
+
+def get_shelf_book(db: DbSession, owner_id: str, book_id: str) -> Book | None:
+    """Ein Buch aus dem Regal des owners; None, wenn es fehlt oder keine Seite hat."""
+    statement = select(Book).where(
+        Book.id == book_id, Book.owner_id == owner_id, col(Book.page_count) > 0
+    )
+    return db.exec(statement).first()
+
+
 def delete_book(db: DbSession, owner_id: str, book_id: str) -> bool:
     """Löscht das Buch samt Seiten. False, wenn es dem owner nicht gehört."""
     book = get_book(db, owner_id, book_id)
@@ -211,6 +229,26 @@ def set_current_page(db: DbSession, session_id: str, page: int) -> Session | Non
     db.commit()
     db.refresh(session)
     return session
+
+
+def change_session_book(
+    db: DbSession, owner_id: str, session_id: str, book_id: str
+) -> Book | None:
+    """Macht ein Buch aus dem Regal zum Buch der offenen Sitzung, auf Seite 0.
+
+    Liefert das Buch. None, wenn es nicht im Regal des owners steht oder die Sitzung
+    nicht offen ist oder ihm nicht gehört.
+    """
+    book = get_shelf_book(db, owner_id, book_id)
+    session = db.get(Session, session_id)
+    if book is None or session is None or (session.owner_id, session.status) != (owner_id, "open"):
+        return None
+    session.book_id = book.id
+    session.current_page = 0
+    db.add(session)
+    db.commit()
+    db.refresh(book)
+    return book
 
 
 # --- invite --------------------------------------------------------------

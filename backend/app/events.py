@@ -25,6 +25,7 @@ SESSION_START = "session_start"
 PAGE_TURN = "page_turn"
 SESSION_END = "session_end"
 DISCONNECT = "disconnect"
+BOOK_CHANGE = "book_change"
 
 # Spätestens nach dieser Frist geht ein gesammeltes Ereignis in die Datenbank ...
 FLUSH_INTERVAL_SECONDS = 2

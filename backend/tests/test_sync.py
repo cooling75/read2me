@@ -151,8 +151,8 @@ def _close(client: TestClient, session_id: str) -> None:
     assert client.post(f"/api/sessions/{session_id}/close", headers=OWNER).status_code == 204
 
 
-def _state(book_id: str, page: int, peers: int) -> dict[str, Any]:
-    return {"type": "state", "book_id": book_id, "page": page, "peers": peers}
+def _state(book_id: str, page: int, peers: int, shelf: bool = False) -> dict[str, Any]:
+    return {"type": "state", "book_id": book_id, "page": page, "peers": peers, "shelf": shelf}
 
 
 def _ws(client: TestClient, session_id: str) -> WebSocketTestSession:

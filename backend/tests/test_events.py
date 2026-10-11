@@ -168,7 +168,7 @@ def _close(client: TestClient, session_id: str) -> None:
 
 
 def _state(book_id: str, page: int, peers: int) -> dict[str, Any]:
-    return {"type": "state", "book_id": book_id, "page": page, "peers": peers}
+    return {"type": "state", "book_id": book_id, "page": page, "peers": peers, "shelf": False}
 
 
 def _ws(client: TestClient, session_id: str) -> WebSocketTestSession:
