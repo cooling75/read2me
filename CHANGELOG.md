@@ -5,6 +5,17 @@ einer Hauptversion genügt für ein Update das neue Image (siehe „Aktualisiere
 im [README](README.md)). Die Zeile „Beim Update zu tun“ sagt, ob darüber
 hinaus etwas nötig ist.
 
+## 1.1.1 – 12. Oktober 2026
+
+- Behoben: Seit 1.1.0 legte sich auf der Startseite die Bücherliste über
+  alles. Kopf, „Abmelden“ und die laufende Sitzung waren verdeckt; „Sitzung
+  starten“ legte die Sitzung an, ihre Links blieben aber unsichtbar. Ursache
+  war ein Stil des neuen Bücherregals, der auch die Startseite traf.
+
+**Beim Update zu tun:** nichts. Eine Sitzung, die unter 1.1.0 unsichtbar
+gestartet wurde, erscheint danach als „Laufende Sitzung“; „Sitzung beenden“
+schließt sie, wenn sie nicht gebraucht wird.
+
 ## 1.1.0 – 12. Oktober 2026
 
 - Bücherregal in der laufenden Sitzung: „Bücherregal“ oder, auf der letzten
