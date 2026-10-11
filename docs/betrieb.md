@@ -37,11 +37,69 @@ Die Datenbank entsteht beim ersten Start im Volume `read2me-data`. Nach einem
 Neustart des Servers startet die Instanz von selbst wieder
 (`restart: unless-stopped`).
 
-**Aktualisieren.** In `.env` steht `READ2ME_IMAGE` auf die neue Version, danach:
+**Aktualisieren.** In `.env` steht am besten das Tag der Hauptversion:
+
+```
+READ2ME_IMAGE=ghcr.io/cooling75/read2me:1
+```
+
+Dann holt ein Update jede neue Version mit derselben Hauptversion:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
+
+Daten, `.env` und `docker-compose.yml` bleiben dabei gültig. Muss bei einer
+Version doch etwas getan werden, steht es in `CHANGELOG.md` unter „Beim Update
+zu tun“. Wer eine feste Version einträgt, etwa `:1.0.0`, ändert für ein Update
+diese Nummer.
+
+**Kopie vor Migrationen.** Bringt ein Update eine Änderung der Datenbank mit,
+kopiert der Server die Datenbank beim Start, bevor er sie ändert. Die Kopie
+liegt im Volume `read2me-data` unter
+`pre-migration/read2me-{stand}-{zeit}.db`: `{stand}` ist der bisherige Stand
+der Datenbank, `{zeit}` der Zeitpunkt in UTC, etwa `20261020T080000Z`. Sie
+entsteht über die SQLite-Sicherungsfunktion. Es bleiben die fünf neuesten
+Kopien. Schlägt die Kopie fehl, etwa weil der Platz nicht reicht, startet der
+Server nicht und lässt die Datenbank unverändert; im Log steht dann
+`pre_migration_backup_failed`. Eine gelungene Kopie meldet das Log als
+`pre_migration_backup`. Die Kopie enthält keine Bilder und ersetzt keine
+Sicherung mit `scripts/backup.sh`.
+
+**Rückweg.** Läuft nach einem Update mit Kopie etwas nicht, geht es so zur
+vorigen Version zurück. Alles, was seit dem Update geändert wurde, geht dabei
+verloren: Bücher, die nach dem Update angelegt wurden, fehlen, ebenso neue
+Texte, Fragen und Sitzungen. Bücher, die nach dem Update gelöscht wurden,
+stehen wieder in der Liste, aber ohne Bilder. Wer den Stand nach dem Update
+behalten will, sichert ihn vorher mit `scripts/backup.sh`.
+
+1. Anhalten:
+
+   ```bash
+   docker compose stop read2me
+   ```
+
+2. Die Kopien anzeigen:
+
+   ```bash
+   docker compose run --rm --no-deps read2me sh -c 'ls "$DATA_DIR/pre-migration"'
+   ```
+
+3. Die Kopie von vor dem Update zurückspielen, hier mit einem Beispielnamen:
+
+   ```bash
+   docker compose run --rm --no-deps read2me sh -c 'cp "$DATA_DIR/pre-migration/read2me-0001-20261020T080000Z.db" "$DATA_DIR/read2me.db" && rm -f "$DATA_DIR/read2me.db-wal" "$DATA_DIR/read2me.db-shm" "$DATA_DIR/read2me.db-journal"'
+   ```
+
+4. In `.env` die vorige Version mit vollständiger Nummer eintragen, etwa
+   `READ2ME_IMAGE=ghcr.io/cooling75/read2me:1.0.0`. Das Tag `:1` zeigt schon
+   auf die neue Version.
+
+5. Starten:
+
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
 
 **Sichern.** Die Instanz muss laufen. Das Skript schreibt ein datiertes Archiv
 mit der Datenbank und allen Bildern:
@@ -109,9 +167,20 @@ Er bringt den Proxy mit.
 
 ## 5. Releases
 
-1. Release erzeugen: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-2. Einmalig nach dem ersten Release: das Paket `read2me` in den
+1. `CHANGELOG.md` ergänzen: oben einen Abschnitt `## X.Y.Z – Tag. Monat Jahr`
+   mit den Änderungen in wenigen Punkten und der Zeile
+   „**Beim Update zu tun:** …“, dann committen und pushen. Fehlt der Abschnitt
+   oder die Zeile, bricht das Release ab, bevor ein Image entsteht. Der
+   Abschnitt ohne Überschrift wird, nach der Image-Adresse, zu den Notizen des
+   Releases.
+2. Release erzeugen: `git tag vX.Y.Z && git push origin vX.Y.Z`. Vorher startet
+   der Update-Test das zuletzt veröffentlichte Image (`:latest`), legt Daten an
+   und startet das neue Image auf denselben Daten. Gibt es noch kein `:latest`,
+   etwa in einem Fork, wird er übersprungen; das steht als Warnung im Lauf. Das
+   Image erscheint unter `X.Y.Z`, `X.Y`, `X` und `latest`.
+3. Einmalig nach dem ersten Release: das Paket `read2me` in den
    Paket-Einstellungen auf GitHub öffentlich schalten. Das lässt sich nicht
    rückgängig machen.
-3. Server aktualisieren: `READ2ME_IMAGE` in `.env` auf die neue Version setzen,
-   dann `docker compose pull && docker compose up -d`.
+4. Server aktualisieren: Mit `READ2ME_IMAGE=ghcr.io/cooling75/read2me:1`
+   genügt `docker compose pull && docker compose up -d`. Mit einer festen
+   Version vorher die Nummer in `.env` ändern.

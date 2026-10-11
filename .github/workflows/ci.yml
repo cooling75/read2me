@@ -8,6 +8,10 @@ on:
   pull_request:
     branches: [main]
   workflow_call:
+    outputs:
+      # Für die Notizen des Releases in release.yml; leer außerhalb des Release-Laufs.
+      changelog:
+        value: ${{ jobs.changelog.outputs.notes }}
 
 # Auf Workflow-Ebene nur Lesezugriff. Kein Job hier schreibt Pakete oder Inhalte.
 permissions:
@@ -95,9 +99,69 @@ jobs:
 
   deploy:
     runs-on: ubuntu-24.04
+    # Das Paket ist privat; auch Lesen braucht die Anmeldung. Im Release-Lauf gibt release.yml
+    # dieses Recht an den Aufruf von ci.yml weiter.
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Betriebstests (AP-7)
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Der Update-Test (AP-16) startet das zuletzt veröffentlichte Image. Im Release-Lauf ist
+      # das noch das vorige Release; das neue Image entsteht erst nach diesen Prüfungen.
+      - name: Voriges Image
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          previous="ghcr.io/${REPO,,}:latest"
+          if docker manifest inspect "$previous" > /dev/null; then
+            echo "READ2ME_PREVIOUS_IMAGE=$previous" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Kein $previous veröffentlicht, etwa in einem Fork. Der Update-Test wird übersprungen."
+          fi
+      - name: Betriebstests (AP-7, AP-16)
         env:
           READ2ME_DOCKER_TESTS: "1"
         run: python3 -m unittest discover -s scripts/tests
+
+  # Nur im Release-Lauf: Ohne Abschnitt zur Version in CHANGELOG.md entsteht kein Image.
+  changelog:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    outputs:
+      notes: ${{ steps.changelog.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Der Abschnitt `## {version}` ohne Überschrift; er muss die Zeile „Beim Update zu tun:“
+      # enthalten. Die Version kommt aus dem Tag, über die Umgebung statt als Ausdruck im Skript.
+      - name: Abschnitt aus CHANGELOG.md
+        id: changelog
+        shell: python
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          import os
+          import sys
+          import uuid
+          from pathlib import Path
+
+          version = os.environ["TAG"].removeprefix("v")
+          lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+          heads = [i for i, line in enumerate(lines) if line.startswith("## ")]
+          start = next(
+              (i for i in heads if lines[i] == f"## {version}" or lines[i].startswith(f"## {version} ")),
+              None,
+          )
+          if start is None:
+              sys.exit(f"CHANGELOG.md: Abschnitt „## {version}“ fehlt.")
+          end = next((i for i in heads if i > start), len(lines))
+          section = "\n".join(lines[start + 1 : end]).strip()
+          if "Beim Update zu tun:" not in section:
+              sys.exit(f"CHANGELOG.md: Im Abschnitt „## {version}“ fehlt die Zeile „Beim Update zu tun:“.")
+          delimiter = f"EOF_{uuid.uuid4().hex}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"notes<<{delimiter}\n{section}\n{delimiter}\n")

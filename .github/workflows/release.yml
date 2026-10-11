@@ -13,6 +13,10 @@ permissions:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
+    # Der Update-Test in ci.yml holt das vorige Image aus dem privaten Paket.
+    permissions:
+      contents: read
+      packages: read
 
   # Nur hier dürfen Pakete geschrieben werden.
   image:
@@ -40,6 +44,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
             type=raw,value=latest
       - name: Bauen und veröffentlichen
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -54,23 +59,31 @@ jobs:
 
   # Nur hier dürfen Inhalte geschrieben werden.
   release:
-    needs: image
+    needs: [checks, image]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Generierte Notizen über die API, davor die Image-Adresse. So ist die
-      # Reihenfolge festgelegt, unabhängig davon, wie gh Notizen kombiniert.
+      # Notizen: die Image-Adresse, dann der Abschnitt der Version aus CHANGELOG.md. Den hat
+      # ci.yml (Job changelog) schon vor dem Bau des Images geprüft und herausgelöst.
       - name: GitHub-Release erzeugen
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          CHANGES: ${{ needs.checks.outputs.changelog }}
         run: |
+          case "$CHANGES" in
+            *"Beim Update zu tun:"*) ;;
+            *)
+              echo "CHANGELOG.md: Abschnitt ## ${TAG#v} mit der Zeile „Beim Update zu tun:“ fehlt." >&2
+              exit 1
+              ;;
+          esac
           {
             echo "Image: \`ghcr.io/${REPO}:${TAG#v}\`"
             echo
-            gh api --method POST "repos/${REPO}/releases/generate-notes" -f tag_name="$TAG" --jq .body
+            printf '%s\n' "$CHANGES"
           } > notes.md
           gh release create "$TAG" --notes-file notes.md docker-compose.yml .env.example

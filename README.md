@@ -165,12 +165,23 @@ Beenden laufen sie nach vier Stunden ab.
 
 ## Betrieb
 
-**Aktualisieren.** In `.env` `READ2ME_IMAGE` auf die neue Version setzen,
-dann:
+**Aktualisieren.** Am einfachsten steht in `.env` das Tag der Hauptversion:
+
+```
+READ2ME_IMAGE=ghcr.io/cooling75/read2me:1
+```
+
+Dann holt dieser Befehl jede neue Version 1.x; Daten, `.env` und
+`docker-compose.yml` bleiben gültig:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
+
+Ändert ein Update die Datenbank, kopiert read2me sie vorher automatisch. Wie
+es damit zur vorigen Version zurückgeht, steht unter „Rückweg“ in
+[docs/betrieb.md](docs/betrieb.md). Was bei einer Version zu beachten ist,
+steht in [CHANGELOG.md](CHANGELOG.md).
 
 Wer selbst baut, holt den neuen Stand mit `git pull` und startet mit
 `docker compose up -d --build`.
