@@ -8,10 +8,9 @@ erscheint dieselbe Seite. Der Ton läuft über ein normales Telefonat, nicht üb
 die App.
 
 Es ist ein Familienwerkzeug, kein Produkt. Kein Katalog, kein Abo, keine
-Verlagsanbindung, keine öffentliche Bibliothek. Bücher kommen als eigene Fotos,
-als PDF (AP-15) oder über den Link auf das Digitalisat einer Bibliothek
-(AP-14). read2me hat keine eigene Suche in Bibliotheken, und das Repo enthält
-keine Bücher.
+Verlagsanbindung, keine öffentliche Bibliothek. Bücher kommen als eigene Fotos
+oder als PDF (AP-15). read2me hat keine Suche, und das Repo enthält keine
+Bücher.
 
 Die erste Instanz läuft unter `https://vorlesen.example.org`. Diese Adresse
 gehört in die Betriebskonfiguration (`.env`), niemals fest in den Code.

@@ -10,8 +10,7 @@ Arbeitspaket.
 - Wer einen Link hat, darf je nach Rolle vorlesen oder zuschauen. Kein Konto,
   keine Registrierung.
 - Bilder liegen im Dateisystem, Metadaten in SQLite.
-- Der Server von read2me ruft nichts aus dem Internet ab. Abrufe bei
-  Bibliotheken macht der Browser (siehe „Import über einen Link“).
+- Der Server von read2me ruft nichts aus dem Internet ab.
 
 ## Datenmodell
 
@@ -228,56 +227,11 @@ nichts; übernommen wird der Text wie jeder andere über
      erkannt, ist das Ergebnis `""`.
 - Der erkannte Text und die Ausgabe von Tesseract kommen nie ins Log.
 
-## Import über einen Link
-
-Ein Buch kann statt aus Fotos auch aus dem Digitalisat einer Bibliothek
-entstehen. Das passiert ganz im Browser: Er lädt Manifest und Bilder direkt
-bei der Bibliothek und übergibt die Bilder dem Import aus Fotos. Der Server
-von read2me ruft nichts ab; einen eigenen Endpunkt gibt es nicht.
-
-Erkannte Quellen, alle nach dem Standard IIIF:
-
-| Quelle | Link aus der Ansicht | Manifest |
-| --- | --- | --- |
-| Bayerische Staatsbibliothek | `https://www.digitale-sammlungen.de/{de\|en}/view/{id}` | `https://api.digitale-sammlungen.de/iiif/presentation/v2/{id}/manifest` |
-| UB Heidelberg | `https://digi.ub.uni-heidelberg.de/diglit/{id}` | `https://digi.ub.uni-heidelberg.de/diglit/iiif/{id}/manifest.json` |
-| Internet Archive | `https://archive.org/details/{id}` | `https://iiif.archive.org/iiif/3/{id}/manifest.json` |
-
-- `{id}` beginnt mit einem Buchstaben oder einer Ziffer und besteht aus
-  Buchstaben, Ziffern, `_`, `-` und `.`. Weitere Pfadteile, Abfrage und Anker
-  nach `{id}` werden ignoriert, etwa `?page=3` oder `/0005`. Die
-  Manifest-Adresse selbst wird ebenfalls angenommen.
-- Der Host muss genau übereinstimmen. Alles andere lehnt die Seite ab: andere
-  Hosts, `http`, Benutzer oder Port in der Adresse.
-- Gesucht wird bei der Bibliothek selbst. Die Importseite nennt die drei
-  Bibliotheken beim Linkfeld als Text, ohne Knöpfe. read2me selbst hat keine
-  Suche und keine Liste von Büchern.
-- Manifeste nach IIIF Presentation API 2 oder 3. Aus jedem Canvas wird das
-  erste Bild eine Seite. Ist das Bild laut Manifest breiter als 1920 Pixel,
-  lautet die Adresse `{service}/full/1920,/0/default.jpg`, sonst
-  `{service}/full/full/0/default.jpg` bei einem Image-Service nach Image API 2
-  und `{service}/full/max/0/default.jpg` nach Image API 3. Ohne Image-Service
-  gilt die Bildadresse aus dem Manifest.
-- Jeder Abruf geht über `https`, mit `credentials: "omit"` und
-  `referrerPolicy: "no-referrer"`. Ein übernommenes Bild ist höchstens 15 MiB
-  groß und vom Typ `image/jpeg`, `image/png` oder `image/webp`.
-- Texte aus dem Manifest (`label`, `rights` oder `license`, `requiredStatement`
-  oder `attribution`) sind fremde Eingaben. Sie erscheinen nur als Text, nie
-  als HTML. Ein leerer Titel wird aus `label` vorbelegt, gekürzt auf 200
-  Zeichen. Rechte und Hinweis stehen sichtbar, bevor etwas übernommen wird.
-- Nennen die Rechte „In Copyright“ von rightsstatements.org
-  (`…/vocab/InC…` oder `…/page/InC…`, auch Varianten wie `InC-EDU`), steht
-  über den Rechten eine deutliche Warnung, und „Übernehmen“ fragt vorher
-  nach. Bei „Abbrechen“ wird nichts geladen.
-- Übernommen wird das Werk nach „Lange Werke“. Die Seiten werden nacheinander
-  geladen und in der Reihenfolge des Werks dem Import aus Fotos übergeben. Eine
-  Seite, die sich nicht laden lässt, wird übersprungen und gemeldet.
-
 ## Import aus einem PDF
 
 Auch ein PDF wird ganz im Browser zu Seiten, etwa der Scan einer
-Scanner-App oder das PDF einer Bibliothek. Der Server bleibt unverändert;
-einen eigenen Endpunkt gibt es nicht.
+Scanner-App oder das PDF einer Seite mit Bilderbüchern. Der Server bleibt
+unverändert; einen eigenen Endpunkt gibt es nicht.
 
 - Werkzeug ist PDF.js (`pdfjs-dist`), mindestens Version 4.2.67 wegen
   CVE-2024-4367, mit der Option `isEvalSupported: false`. Es wird erst geladen,
@@ -311,19 +265,18 @@ einen eigenen Endpunkt gibt es nicht.
 
 ## Lange Werke
 
-Gilt für den Import über einen Link und aus einem PDF. Ein Werk mit höchstens
+Gilt für den Import aus einem PDF. Ein Werk mit höchstens
 so vielen Seiten, wie im Editor noch Platz ist (60 abzüglich der schon
 gewählten Seiten), wird ganz übernommen. Sonst gibt man einen Bereich „Seiten
 von … bis …“ an, der höchstens so viele Seiten umfasst; vorbelegt ist er ab
-Seite 1. Gezählt wird ab 1 in der Reihenfolge des Werks, bei Bibliotheken also
-wie die Scans in der Ansicht der Bibliothek.
+Seite 1. Gezählt wird ab 1 in der Reihenfolge des Werks.
 
 ## Frontend-Adressen
 
 | Adresse | Seite | Paket |
 | --- | --- | --- |
 | `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen | AP-11 |
-| `/#/import` | Buch importieren, aus Fotos, einem PDF oder über einen Link | AP-3, AP-15, AP-14 |
+| `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15 |
 | `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung | AP-11, AP-13 |
 | `/invite/{token}` | Leseansicht | AP-6 |
 

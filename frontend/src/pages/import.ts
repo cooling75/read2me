@@ -13,8 +13,6 @@ import {
   unedited,
 } from "../lib/crop";
 import type { Edit, Handle, Size, Thumbnail } from "../lib/crop";
-import { LIBRARIES, isInCopyright, loadImage, loadManifest, parseLibraryLink } from "../lib/iiif";
-import type { Manifest } from "../lib/iiif";
 import { MAX_PDF_BYTES, PdfError, openPdf } from "../lib/pdf";
 import type { PdfDocument } from "../lib/pdf";
 
@@ -72,19 +70,10 @@ interface Item {
   preview: HTMLCanvasElement | null;
 }
 
-function describePdfFailure(error: unknown): string {
-  if (error instanceof PdfError && error.reason === "password") {
-    return "Das PDF ist mit einem Passwort geschützt. Das kann read2me nicht öffnen.";
-  }
-  if (error instanceof PdfError && error.reason === "too-large") {
-    return `Das PDF ist größer als ${MAX_PDF_BYTES / 1024 / 1024} MiB.`;
-  }
-  return "Das PDF ließ sich nicht lesen.";
-}
-
-const UNKNOWN_LINK = `Dieser Link gehört zu keiner Bibliothek, die read2me kennt. Bekannt sind: ${LIBRARIES.map(
-  (library) => library.name,
-).join(", ")}.`;
+const PHOTOS_HINT =
+  "Jede Seite einzeln fotografieren, am besten senkrecht von oben und mit flach gedrücktem " +
+  "Buch. Hier lassen sich die Fotos danach zuschneiden, drehen und sortieren. Den Vorlesetext " +
+  "kann read2me nach dem Hochladen automatisch aus den Fotos erkennen („Text erkennen“).";
 
 /** Seiten mit kostenlosen Bilderbüchern. Dort als PDF laden, dann „Aus einem PDF“. */
 const PICTURE_BOOK_SITES = [
@@ -96,11 +85,15 @@ const PICTURE_BOOKS_HINT =
   "oder drucken und „Als PDF speichern“, dann oben wählen. Diese Bücher sind nicht " +
   "gemeinfrei; es gelten die Bedingungen der jeweiligen Seite.";
 
-const PROTECTED_WORK =
-  "Achtung: Die Bibliothek kennzeichnet dieses Werk als urheberrechtlich geschützt („In Copyright“). " +
-  "read2me ist nur für gemeinfreie Werke gedacht.";
-const PROTECTED_CONFIRM =
-  "Die Bibliothek kennzeichnet dieses Werk als urheberrechtlich geschützt. Trotzdem übernehmen?";
+function describePdfFailure(error: unknown): string {
+  if (error instanceof PdfError && error.reason === "password") {
+    return "Das PDF ist mit einem Passwort geschützt. Das kann read2me nicht öffnen.";
+  }
+  if (error instanceof PdfError && error.reason === "too-large") {
+    return `Das PDF ist größer als ${MAX_PDF_BYTES / 1024 / 1024} MiB.`;
+  }
+  return "Das PDF ließ sich nicht lesen.";
+}
 
 /** Eine Zahl aus einem Eingabefeld; `fallback`, wenn das Feld leer oder keine Zahl ist. */
 function numberOr(value: string, fallback: number): number {
@@ -166,17 +159,8 @@ export function mount(root: HTMLElement): void {
     accept: "application/pdf",
   });
   const pdfStatus = h("p", { class: "pdf-status", "aria-live": "polite" });
-  // Rechte und Hinweis der Bibliothek; nur beim Import über einen Link sichtbar, nur als Text.
-  const linkRights = h("p", { class: "pdf-status" });
-  const linkNotice = h("p", { class: "pdf-status" });
-  // Nur, wenn die Bibliothek das Werk als geschützt kennzeichnet („In Copyright“).
-  const linkWarning = h("p", { class: "link-warning" }, PROTECTED_WORK);
-  linkWarning.hidden = true;
-  const linkTerms = h("div", { class: "link-terms" }, linkWarning, linkRights, linkNotice);
-  linkTerms.hidden = true;
   // Der Bereich „Seiten von … bis …“ gilt nach „Lange Werke“ auch für den Import über einen
-  // Link (AP-14); er kennt nur Seitenzahl und freien Platz, nichts vom Werk. Das Feld und der
-  // Knopf „Übernehmen“ gehören beiden Wegen; die Tafel zieht zu dem um, der sie gerade braucht.
+  // Link (AP-14); er kennt nur Seitenzahl und freien Platz, nichts vom PDF.
   const rangeFrom = h("input", { id: "pdf-from", type: "number", inputmode: "numeric", step: "1" });
   const rangeTo = h("input", { id: "pdf-to", type: "number", inputmode: "numeric", step: "1" });
   const range = h(
@@ -195,81 +179,46 @@ export function mount(root: HTMLElement): void {
     "Text aus dem PDF als Vorlesetext übernehmen",
   );
   const take = h("button", { type: "button", class: "btn primary" }, "Übernehmen");
-  const pdfPanel = h(
-    "div",
-    { class: "pdf-panel" },
-    pdfStatus,
-    linkTerms,
-    range,
-    pdfTextOption,
-    take,
-  );
+  const pdfPanel = h("div", { class: "pdf-panel" }, pdfStatus, range, pdfTextOption, take);
   pdfPanel.hidden = true;
-  const linkInput = h("input", {
-    id: "book-link",
-    type: "text",
-    name: "link",
-    inputmode: "url",
-    autocomplete: "off",
-    autocapitalize: "off",
-    spellcheck: "false",
-  });
-  const linkLoad = h("button", { type: "button", class: "btn" }, "Laden");
-  const linkField = h(
-    "div",
-    { class: "link-field" },
-    h("label", { for: "book-link" }, "Link zum Buch"),
-    h("div", { class: "link-row" }, linkInput, linkLoad),
-    h(
-      "p",
-      { class: "pdf-status" },
-      "Nur gemeinfreie Werke. Die Bibliothek nennt die Rechte; sie stehen hier, sobald das Buch geladen ist.",
-    ),
-  );
-  const library = h(
-    "div",
-    { class: "library" },
-    h("p", { class: "library-title" }, "Aus einer Bibliothek"),
-    h(
-      "p",
-      { class: "pdf-status" },
-      `Den Link aus der Ansicht einer Bibliothek einfügen: ${LIBRARIES.map(
-        (known) => known.name,
-      ).join(", ")}.`,
-    ),
-    linkField,
-  );
   const summary = h("p", { class: "hint", role: "status" });
   const tiles = h("ol", { class: "tiles" });
   const error = h("p", { class: "error", role: "alert" });
   const submit = h("button", { type: "submit", class: "btn primary" }, "Buch hochladen");
-  const pdfSources = h(
-    "div",
-    { class: "pdf-sources" },
-    h("p", { class: "pdf-status" }, PICTURE_BOOKS_HINT),
-    h(
-      "div",
-      { class: "source-links" },
-      ...PICTURE_BOOK_SITES.map((site) =>
-        h("a", { class: "btn", href: site.home, target: "_blank", rel: "noopener noreferrer" }, site.name),
-      ),
-    ),
-  );
-  const pdfField = h(
-    "div",
-    {},
-    h("label", { for: "book-pdf" }, "Aus einem PDF"),
-    pdfInput,
-    pdfSources,
-  );
   const fields = h(
     "fieldset",
     { class: "import-fields" },
     h("div", {}, h("label", { for: "book-title" }, "Titel"), title),
-    h("div", {}, h("label", { for: "book-files" }, "Fotos der Seiten"), files),
-    pdfField,
+    h(
+      "div",
+      {},
+      h("label", { for: "book-files" }, "Fotos der Seiten"),
+      files,
+      h("p", { class: "pdf-status field-hint" }, PHOTOS_HINT),
+    ),
+    h(
+      "div",
+      {},
+      h("label", { for: "book-pdf" }, "Aus einem PDF"),
+      pdfInput,
+      h(
+        "div",
+        { class: "pdf-sources" },
+        h("p", { class: "pdf-status" }, PICTURE_BOOKS_HINT),
+        h(
+          "div",
+          { class: "source-links" },
+          ...PICTURE_BOOK_SITES.map((site) =>
+            h(
+              "a",
+              { class: "btn", href: site.home, target: "_blank", rel: "noopener noreferrer" },
+              site.name,
+            ),
+          ),
+        ),
+      ),
+    ),
     pdfPanel,
-    library,
     summary,
     tiles,
     submit,
@@ -284,27 +233,19 @@ export function mount(root: HTMLElement): void {
   const form = h("form", { class: "import-form" }, fields, error, progressBox);
 
   let pdf: { doc: PdfDocument; hasText: boolean } | null = null;
-  let link: Manifest | null = null;
 
   /** Was gerade übernommen wird, sperrt die Eingabefelder. */
   function setBusy(on: boolean): void {
     preparing = on;
     files.disabled = on;
     pdfInput.disabled = on;
-    linkInput.disabled = on;
-    linkLoad.disabled = on;
     take.disabled = on;
     submit.disabled = on;
   }
 
-  /** Seitenzahl des Werks, das gerade zur Übernahme bereitliegt. */
-  function openCount(): number {
-    return pdf?.doc.pageCount ?? link?.pages.length ?? 0;
-  }
-
-  /** Welche Seiten des Werks gewählt sind, ab 1. */
+  /** Welche Seiten des PDFs gewählt sind, ab 1. */
   function selectedRange(): [number, number] {
-    const count = openCount();
+    const count = pdf?.doc.pageCount ?? 0;
     const space = MAX_PAGES - items.length;
     if (count <= space) {
       return [1, count];
@@ -317,14 +258,14 @@ export function mount(root: HTMLElement): void {
     );
   }
 
-  /** Zeigt den Bereich nur, wenn das Werk nicht ganz hineinpasst; das Feld folgt dem freien Platz. */
+  /** Zeigt den Bereich nur, wenn das PDF nicht ganz hineinpasst; das Feld folgt dem freien Platz. */
   function refreshRange(): void {
-    if (pdf === null && link === null) {
+    if (pdf === null) {
       return;
     }
-    const count = openCount();
+    const count = pdf.doc.pageCount;
     const space = MAX_PAGES - items.length;
-    const pages = `${pdf === null ? "Das Werk" : "Das PDF"} hat ${count} ${count === 1 ? "Seite" : "Seiten"}.`;
+    const pages = `Das PDF hat ${count} ${count === 1 ? "Seite" : "Seiten"}.`;
     range.hidden = count <= space;
     take.disabled = preparing || space <= 0;
     if (space <= 0) {
@@ -677,11 +618,7 @@ export function mount(root: HTMLElement): void {
   }
 
   /** `texts` gehören index-weise zu `chosen`; ohne Eintrag hat die Seite keinen Text. */
-  async function addFiles(
-    chosen: File[],
-    texts: (string | null)[] = [],
-    notes: string[] = [],
-  ): Promise<void> {
+  async function addFiles(chosen: File[], texts: (string | null)[] = []): Promise<void> {
     setBusy(true);
     error.textContent = "";
     let unreadable = 0;
@@ -703,6 +640,7 @@ export function mount(root: HTMLElement): void {
       }
     }
     setBusy(false);
+    const notes: string[] = [];
     if (unreadable > 0) {
       notes.push(
         unreadable === 1
@@ -739,17 +677,11 @@ export function mount(root: HTMLElement): void {
     await open?.doc.destroy().catch(() => undefined);
   }
 
-  function closeLink(): void {
-    link = null;
-    pdfPanel.hidden = true;
-  }
-
   async function openChosenPdf(file: File): Promise<void> {
     setBusy(true);
     error.textContent = "";
     summary.textContent = "Das PDF wird geöffnet …";
     await closePdf();
-    closeLink();
     let doc: PdfDocument;
     try {
       doc = await openPdf(file);
@@ -780,8 +712,6 @@ export function mount(root: HTMLElement): void {
       return;
     }
     pdf = { doc, hasText };
-    pdfField.after(pdfPanel);
-    linkTerms.hidden = true;
     pdfText.checked = true;
     pdfTextOption.hidden = !hasText;
     rangeFrom.value = "";
@@ -839,116 +769,6 @@ export function mount(root: HTMLElement): void {
     await addFiles(rendered, texts);
   }
 
-  // ---------- Bibliothek ----------
-
-  async function loadLink(): Promise<void> {
-    if (preparing || uploading) {
-      return;
-    }
-    error.textContent = "";
-    const book = parseLibraryLink(linkInput.value);
-    if (book === null) {
-      error.textContent = UNKNOWN_LINK;
-      return;
-    }
-    setBusy(true);
-    summary.textContent = `Das Buch wird bei der Bibliothek geladen (${book.library}) …`;
-    await closePdf();
-    closeLink();
-    let manifest: Manifest;
-    try {
-      manifest = await loadManifest(book.manifestUrl);
-    } catch {
-      if (active()) {
-        setBusy(false);
-        error.textContent = "Das Buch ließ sich bei der Bibliothek nicht laden.";
-        refreshSummary();
-      }
-      return;
-    }
-    if (!active()) {
-      return;
-    }
-    link = manifest;
-    if (title.value.trim() === "") {
-      title.value = manifest.title;
-    }
-    linkRights.textContent = `Rechte: ${manifest.rights || "Das Manifest nennt keine."}`;
-    linkNotice.textContent = `Hinweis: ${manifest.notice || "Das Manifest nennt keinen."}`;
-    linkWarning.hidden = !isInCopyright(manifest.rights);
-    linkTerms.hidden = false;
-    pdfTextOption.hidden = true;
-    rangeFrom.value = "";
-    rangeTo.value = "";
-    library.append(pdfPanel);
-    pdfPanel.hidden = false;
-    setBusy(false);
-    refreshSummary();
-  }
-
-  async function takeLink(): Promise<void> {
-    const open = link;
-    if (open === null || preparing || uploading) {
-      return;
-    }
-    if (isInCopyright(open.rights) && !window.confirm(PROTECTED_CONFIRM)) {
-      return;
-    }
-    const [first, last] = selectedRange();
-    const total = last - first + 1;
-    setBusy(true);
-    error.textContent = "";
-    const bar = h("progress", { max: String(total), value: "0" });
-    pdfStatus.after(bar);
-    const loaded: File[] = [];
-    const failed: number[] = [];
-    for (let number = first; number <= last; number += 1) {
-      const done = number - first;
-      bar.value = done;
-      pdfStatus.textContent = `Seite ${done + 1} von ${total} wird bei der Bibliothek geladen …`;
-      try {
-        const image = await loadImage(open.pages[number - 1].url);
-        if (!active()) {
-          return;
-        }
-        loaded.push(
-          new File([image.blob], `seite-${number}.${image.extension}`, { type: image.blob.type }),
-        );
-      } catch {
-        if (!active()) {
-          return;
-        }
-        failed.push(number);
-      }
-    }
-    bar.remove();
-    const skipped =
-      failed.length === 0
-        ? []
-        : [
-            `${failed.length === 1 ? "Eine Seite ließ" : `${failed.length} Seiten ließen`} sich nicht laden und ${
-              failed.length === 1 ? "wurde" : "wurden"
-            } übersprungen (Seite ${failed.join(", ")}).`,
-          ];
-    if (loaded.length === 0) {
-      setBusy(false);
-      error.textContent = `${skipped.join(" ")} Es wurde nichts übernommen.`;
-      refreshSummary();
-      return;
-    }
-    closeLink();
-    await addFiles(loaded, [], skipped);
-  }
-
-  linkLoad.addEventListener("click", () => void loadLink());
-  linkInput.addEventListener("keydown", (event) => {
-    // Enter im Linkfeld lädt das Buch, es schickt nicht das Formular ab.
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void loadLink();
-    }
-  });
-
   pdfInput.addEventListener("change", () => {
     const chosen = pdfInput.files?.[0];
     pdfInput.value = "";
@@ -956,7 +776,7 @@ export function mount(root: HTMLElement): void {
       void openChosenPdf(chosen);
     }
   });
-  take.addEventListener("click", () => void (link === null ? takePdf() : takeLink()));
+  take.addEventListener("click", () => void takePdf());
   rangeFrom.addEventListener("change", refreshRange);
   rangeTo.addEventListener("change", refreshRange);
 

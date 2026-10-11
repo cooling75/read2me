@@ -5,9 +5,8 @@ und über beliebige Entfernung. Den Ton macht ihr per Telefon oder Videoanruf;
 read2me sorgt dafür, dass beide immer dieselbe Seite sehen.
 
 read2me ist ein Familienwerkzeug für den eigenen Server. Ihr bringt eure Bücher
-selbst mit, als Fotos, als PDF oder über den Link auf das Digitalisat einer
-Bibliothek. read2me liefert keine Bücher mit und hat keinen Katalog und kein
-Konto.
+selbst mit, als Fotos oder als PDF. read2me liefert keine Bücher mit und hat
+keinen Katalog und kein Konto.
 
 ## So funktioniert es
 
@@ -103,12 +102,15 @@ speichern. Die Anmeldung hält ein Jahr; „Abmelden“ beendet sie. Wer den
 `OWNER_TOKEN` in `.env` ändert, meldet alle Geräte ab.
 
 **Buch importieren.** „Buch importieren“ wählen, einen Titel eingeben und
-unter „Fotos der Seiten“ die Fotos auswählen. Jede Seite lässt sich
-zuschneiden, drehen, entfernen und am Griff an eine andere Stelle ziehen.
-„Buch hochladen“ legt das Buch an. Ein Buch hat höchstens 60 Seiten.
+unter „Fotos der Seiten“ die Fotos auswählen. Am besten jede Seite einzeln
+senkrecht von oben fotografieren, das Buch flach gedrückt. Jede Seite lässt
+sich zuschneiden, drehen, entfernen und am Griff an eine andere Stelle ziehen.
+„Buch hochladen“ legt das Buch an. Ein Buch hat höchstens 60 Seiten. Den
+Vorlesetext kann read2me danach automatisch aus den Fotos erkennen (siehe
+„Text erkennen lassen“).
 
 **Buch aus einem PDF.** Auf der Importseite unter „Aus einem PDF“ das PDF
-wählen, etwa den Scan einer Scanner-App oder das PDF einer Bibliothek. Die
+wählen, etwa den Scan einer Scanner-App. Die
 Seiten landen im selben Editor wie Fotos und lassen sich ebenso zuschneiden,
 drehen, entfernen und verschieben. Passt das PDF nicht ganz in ein Buch, gibt
 man den Bereich „Seiten von … bis …“ an. Enthält das PDF Text, steht dort ein
@@ -123,24 +125,6 @@ Vorlesegeschichten der Stiftung Lesen). Die Importseite verlinkt beide unter
 „Aus einem PDF“. Dort das Buch als PDF herunterladen oder drucken und „Als PDF
 speichern“ wählen, dann das PDF in read2me wählen. Diese Bücher sind nicht
 gemeinfrei; es gelten die Bedingungen der jeweiligen Seite.
-
-**Buch aus einer Bibliothek.** Das Buch auf der Seite einer Bibliothek
-suchen. Drei Quellen sind möglich: die Bayerische Staatsbibliothek
-(digitale-sammlungen.de), die UB Heidelberg (digi.ub.uni-heidelberg.de) und das
-Internet Archive (archive.org); read2me hat selbst keine Suche. Alte
-Kinderbücher sammelt das Internet Archive in der „Children's Library“
-(archive.org/details/iacl). Auf der Importseite unter „Aus einer Bibliothek“
-den Link aus der Ansicht des Buchs bei „Link zum Buch“ einfügen und
-„Laden“ wählen. Dann stehen dort die Seitenzahl sowie die Rechte und der
-Hinweis, die die Bibliothek nennt, und der Titel ist vorbelegt, wenn das Feld
-leer war. „Übernehmen“ holt die Seiten nacheinander; ab da geht es weiter wie
-bei Fotos, Einband und Leerseiten entfernt man im Editor. Ist das Werk länger,
-als im Buch noch Platz ist, gibt man wie beim PDF den Bereich „Seiten von …
-bis …“ an. Eine Seite, die sich nicht laden lässt, wird übersprungen und
-gemeldet. Gedacht ist das nur für gemeinfreie Werke. Kennzeichnet die
-Bibliothek ein Werk als urheberrechtlich geschützt („In Copyright“), zeigt
-read2me eine Warnung und fragt vor dem Übernehmen nach. Die Bilder lädt der
-Browser direkt bei der Bibliothek; der Server von read2me ruft nichts ab.
 
 *Tipp:* Die Scanner-Funktion des Telefons begradigt die Seiten. Am iPhone
 heißt sie „Dokumente scannen“ (in der Notizen- oder der Dateien-App), unter
@@ -224,10 +208,6 @@ keine Token, keine Buchtitel und keine IP-Adressen.
   für andere Proxys siehe [docs/betrieb.md](docs/betrieb.md).
 - **„Dieser Link ist abgelaufen“ oder „nicht mehr gültig“:** Eine neue
   Sitzung starten und den neuen Link schicken.
-- **„Das Buch ließ sich bei der Bibliothek nicht laden“:** Die Bibliothek ist
-  gerade gestört oder wehrt Abrufe ab; manche schützen sich gegen Bots. Später
-  noch einmal versuchen, oder bei der Bibliothek das PDF des Werks
-  herunterladen und unter „Aus einem PDF“ importieren.
 - **Mehr Details:** `docker compose logs read2me`.
 
 ## Mehr

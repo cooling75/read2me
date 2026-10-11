@@ -1,5 +1,9 @@
 # AP-14 — Import über einen Link
 
+> **Entfernt am 11. Oktober 2026.** Die drei Bibliotheken haben kein geeignetes
+> Material für Kinder. Das Paket bleibt zur Nachvollziehbarkeit stehen; Code,
+> Tests und der Abschnitt in `docs/SPEC.md` sind entfernt.
+
 **Modell:** mittel · **Hängt ab von:** AP-15
 
 ## Ziel

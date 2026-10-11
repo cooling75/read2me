@@ -26,7 +26,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-11](ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
 | [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün, Test-Release `v0.0.1` durchgelaufen und wieder entfernt |
 | [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | erledigt (`341f763`); im Container geprüft: Erkennung einer echten Seite, 404 ohne Anmeldung, 503 ohne Tesseract, Logs ohne Text |
-| [AP-14](ap/AP-14-import-link.md) | Import über einen Link | erledigt (`e23dfa5`); im Chromium echte Bücher aus allen drei Bibliotheken importiert (Internet Archive ganz, Bayerische Staatsbibliothek und UB Heidelberg je ein Bereich) |
+| [AP-14](ap/AP-14-import-link.md) | Import über einen Link | erledigt (`e23dfa5`); am 11. Oktober 2026 wieder entfernt, weil die drei Bibliotheken kein geeignetes Material für Kinder haben |
 | [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | erledigt (`382f5ae`, Nacharbeit `18a1c8c`); im Chromium geprüft mit einem Bibliotheks-PDF (JPEG 2000, JBIG2, Textebene) |
 | [AP-16](ap/AP-16-updates.md) | Gefahrlose Updates | offen |
 
@@ -68,7 +68,7 @@ Ideen, die noch kein Paket haben:
   zeilenweise. Ideen dazu:
   - Kopfzeilen mit dem Titel der Geschichte automatisch entfernen; sie stehen
     auf jeder Seite.
-  - Fraktur erkennen, für alte Bücher aus AP-14. Braucht ein zusätzliches
+  - Fraktur erkennen, für alte Bücher als PDF. Braucht ein zusätzliches
     Sprachmodell für Tesseract.
   - Optional ein Bildmodell über eine API. Es liest auch gewölbte Seiten,
     schickt die Fotos aber an einen fremden Dienst und braucht einen
@@ -76,18 +76,11 @@ Ideen, die noch kein Paket haben:
 - **`uv` im fertigen Image:** Das `Dockerfile` kopiert `uv` in die letzte Stufe, obwohl
   es nur zum Bauen gebraucht wird. Das sind 54 MB im Image. Abhilfe: `uv` nur über
   `RUN --mount=from=…` einbinden oder die Umgebung in einer eigenen Stufe bauen.
-- **Weitere Bibliotheken für AP-14:** etwa die SLUB Dresden. Die Adresse ihrer
-  IIIF-Manifeste war nicht zu bestätigen. Eine Quelle kommt erst in die SPEC,
-  wenn Manifest und Bilder aus dem Browser abrufbar sind (CORS).
 - **Links zu beliebigen PDFs:** bewusst nicht. Der Browser darf fremde Dateien
   meist nicht lesen (CORS), und ein Abruf durch den Server würde ihn Adressen im
   Heimnetz erreichen lassen. Entschieden am 10. Oktober 2026: Der Server lädt
   nichts aus dem Netz (SPEC, „Grundannahmen“). Stattdessen das PDF
   herunterladen und unter „Aus einem PDF“ wählen.
-- **Suche in read2me:** bewusst nicht vorgesehen; gesucht wird bei der
-  Bibliothek. Stand 9. Oktober 2026 hätte nur das Internet Archive eine
-  Such-API, die der Browser nutzen darf; die Bayerische Staatsbibliothek
-  dokumentiert keine, bei der UB Heidelberg war keine zu finden.
 
 ## Nächstes Paket starten
 
