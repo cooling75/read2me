@@ -116,12 +116,19 @@ jobs:
       - name: Voriges Image
         env:
           REPO: ${{ github.repository }}
+          FORK: ${{ github.event.repository.fork }}
+        # Übersprungen wird nur, wenn es :latest wirklich nicht gibt oder dies ein Fork ist. Jeder
+        # andere Fehler, etwa bei der Anmeldung, bricht ab: Sonst liefe ein Release still ohne
+        # Update-Test.
         run: |
           previous="ghcr.io/${REPO,,}:latest"
-          if docker manifest inspect "$previous" > /dev/null; then
+          if problem=$(docker manifest inspect "$previous" 2>&1 >/dev/null); then
             echo "READ2ME_PREVIOUS_IMAGE=$previous" >> "$GITHUB_ENV"
-          else
+          elif [ "$FORK" = "true" ] || grep -qiE "no such manifest|manifest unknown" <<< "$problem"; then
             echo "::warning::Kein $previous veröffentlicht, etwa in einem Fork. Der Update-Test wird übersprungen."
+          else
+            echo "::error::$previous ließ sich nicht prüfen: $problem"
+            exit 1
           fi
       - name: Betriebstests (AP-7, AP-16)
         env:

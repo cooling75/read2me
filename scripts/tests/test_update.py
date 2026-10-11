@@ -651,13 +651,20 @@ class ReleaseChainTests(unittest.TestCase):
         self.assertIn("READ2ME_PREVIOUS_IMAGE=", deploy)
         self.assertIn("packages: read", job(RELEASE, "checks"))
 
-    def previous_image_step(self, exists: bool, repo: str) -> tuple[str, str]:
-        """Führt den Schritt „Voriges Image“ aus ci.yml aus; liefert GITHUB_ENV und stdout."""
+    def previous_image_step(
+        self, repo: str, error: str | None = None, fork: bool = False
+    ) -> tuple[str, str, int]:
+        """Führt den Schritt „Voriges Image“ aus ci.yml aus.
+
+        `error` ist die Meldung eines gescheiterten `docker manifest inspect`, None heißt: Das
+        Image gibt es. Liefert GITHUB_ENV, stdout und den Rückgabewert.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "bin").mkdir()
             docker = folder / "bin" / "docker"
-            docker.write_text(f"#!/bin/sh\nexit {0 if exists else 1}\n", encoding="utf-8")
+            body = "exit 0" if error is None else f"echo '{error}' >&2\nexit 1"
+            docker.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
             docker.chmod(0o755)
             (folder / "step.sh").write_text(run_block(CI, "Voriges Image"), encoding="utf-8")
             github_env = folder / "github_env"
@@ -670,21 +677,37 @@ class ReleaseChainTests(unittest.TestCase):
                     "PATH": f"{folder / 'bin'}{os.pathsep}{os.environ['PATH']}",
                     "GITHUB_ENV": str(github_env),
                     "REPO": repo,
+                    "FORK": "true" if fork else "false",
                 },
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return github_env.read_text(encoding="utf-8"), result.stdout
+            return github_env.read_text(encoding="utf-8"), result.stdout, result.returncode
 
     def test_previous_image_is_latest_or_skipped_with_a_warning(self) -> None:
-        github_env, _ = self.previous_image_step(True, "Cooling75/read2me")
+        github_env, _, code = self.previous_image_step("Cooling75/read2me")
+        self.assertEqual(code, 0)
         self.assertEqual(github_env, "READ2ME_PREVIOUS_IMAGE=ghcr.io/cooling75/read2me:latest\n")
 
-        github_env, stdout = self.previous_image_step(False, "fork/read2me")
-        self.assertEqual(github_env, "")
-        self.assertIn("::warning::", stdout)
-        self.assertIn("übersprungen", stdout)
+        missing = "no such manifest: ghcr.io/cooling75/read2me:latest"
+        for repo, error, fork in (
+            ("cooling75/read2me", missing, False),
+            ("fork/read2me", "denied", True),
+        ):
+            github_env, stdout, code = self.previous_image_step(repo, error, fork)
+            self.assertEqual(code, 0, repo)
+            self.assertEqual(github_env, "", repo)
+            self.assertIn("::warning::", stdout)
+            self.assertIn("übersprungen", stdout)
+
+    def test_other_registry_errors_stop_the_run(self) -> None:
+        # Etwa eine gescheiterte Anmeldung am privaten Paket: Sonst liefe ein Release still
+        # ohne Update-Test.
+        for error in ("unauthorized", "denied"):
+            github_env, stdout, code = self.previous_image_step("cooling75/read2me", error)
+            self.assertNotEqual(code, 0, error)
+            self.assertEqual(github_env, "", error)
+            self.assertIn("::error::", stdout)
 
     def test_way_back_in_docs_uses_the_tested_commands(self) -> None:
         docs = (ROOT / "docs" / "betrieb.md").read_text(encoding="utf-8")

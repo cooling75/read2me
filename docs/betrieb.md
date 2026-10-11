@@ -176,7 +176,9 @@ Er bringt den Proxy mit.
 2. Release erzeugen: `git tag vX.Y.Z && git push origin vX.Y.Z`. Vorher startet
    der Update-Test das zuletzt veröffentlichte Image (`:latest`), legt Daten an
    und startet das neue Image auf denselben Daten. Gibt es noch kein `:latest`,
-   etwa in einem Fork, wird er übersprungen; das steht als Warnung im Lauf. Das
+   etwa in einem Fork, wird er übersprungen; das steht als Warnung im Lauf.
+   Scheitert die Prüfung aus einem anderen Grund, etwa bei der Anmeldung,
+   bricht der Lauf ab. Das
    Image erscheint unter `X.Y.Z`, `X.Y`, `X` und `latest`.
 3. Einmalig nach dem ersten Release: das Paket `read2me` in den
    Paket-Einstellungen auf GitHub öffentlich schalten. Das lässt sich nicht
