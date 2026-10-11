@@ -27,12 +27,13 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 | --- | --- | --- |
 | AP-0, AP-7, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
 | AP-1 | mittel | Datenschicht mit dem `owner_id`-Filter für alle Folgepakete |
-| AP-3, AP-6, AP-11 | mittel | Oberflächen, viele kleine Entscheidungen |
+| AP-3, AP-6, AP-11, AP-18 | mittel | Oberflächen, viele kleine Entscheidungen |
 | AP-14, AP-15 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
 | AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
 | AP-16 | stark | Datenbank beim Start, Release-Pipeline; ein Fehler kostet Daten |
+| AP-17 | stark | Sync-Protokoll und Zugriff mit Sitzungstoken |
 
 Umschalten mit `/model` in der laufenden Sitzung.
 
@@ -79,3 +80,7 @@ Paketen ab und können parallel laufen. AP-14 folgt nach AP-15, weil beide die
 Importseite ändern und AP-14 die Bereichsauswahl von AP-15 mitnutzt. Alle drei
 ändern `README.md` in verschiedenen Abschnitten; wer als Zweiter fertig wird,
 braucht vor dem Merge ein Rebase.
+
+AP-16 (gefahrlose Updates) und AP-17 (Bücherregal, Server) berühren
+verschiedene Dateien und können parallel laufen. AP-18 (Bücherregal in den
+Leseansichten) folgt nach AP-17.

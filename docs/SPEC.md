@@ -50,7 +50,7 @@ Eindeutigkeit: (`book_id`, `index`).
 | Feld | Typ | Hinweis |
 | --- | --- | --- |
 | id | str (uuid4) | |
-| book_id | str | |
+| book_id | str | das aktuelle Buch; wechselt über das Regal (Sync-Protokoll, Regel 18) |
 | owner_id | str | |
 | current_page | int | 0-basiert |
 | status | str | `open` oder `closed` |
@@ -76,7 +76,7 @@ Einlösung. `redeemed_at` hält nur den ersten Aufruf fest.
 | --- | --- | --- |
 | id | int | Autoincrement |
 | session_id | str | |
-| kind | str | `session_start`, `page_turn`, `session_end`, `disconnect` |
+| kind | str | `session_start`, `page_turn`, `session_end`, `disconnect`, `book_change` |
 | at | datetime | UTC |
 
 Keine Inhalte, keine Namen, keine IP-Adressen.
@@ -87,6 +87,7 @@ Wann welche Art entsteht:
 - `page_turn`: Der Server nimmt ein `turn` an.
 - `disconnect`: Eine Verbindung bricht ab, ohne dass vorher ein `bye` kam.
 - `session_end`: Der Raum verfällt oder die Sitzung wird geschlossen.
+- `book_change`: Der Server nimmt ein `open` mit einem anderen Buch an.
 
 ## Dateilayout
 
@@ -130,7 +131,7 @@ Alle unter `/api`, außer den letzten vier.
 | --- | --- | --- | --- |
 | GET | /api/books | owner | Liste der Bücher |
 | POST | /api/books | owner | Buch anlegen, Body `{"title": str}` |
-| GET | /api/books/{book_id} | owner oder Sitzungstoken für das Buch dieser Sitzung | Buch mit Seiten |
+| GET | /api/books/{book_id} | owner oder Sitzungstoken für ein Buch des Owners der Sitzung | Buch mit Seiten |
 | DELETE | /api/books/{book_id} | owner | Buch und Dateien löschen |
 | POST | /api/books/{book_id}/pages | owner | multipart, Feld `files`, mehrere Bilder |
 | PATCH | /api/books/{book_id}/pages | owner | Body `{"order": [page_id, ...]}` |
@@ -139,11 +140,12 @@ Alle unter `/api`, außer den letzten vier.
 | POST | /api/sessions | owner | Body `{"book_id": str}`, liefert `{"session_id", "reader_url", "invite_url"}` |
 | POST | /api/sessions/{session_id}/close | owner | Sitzung beenden |
 | GET | /api/invite | Sitzungstoken | liefert `{"session_id", "book_id", "role"}` |
+| GET | /api/shelf | Sitzungstoken | Regal: alle Bücher des Owners der Sitzung mit mindestens einer Seite |
 | POST | /api/login | keine | Body `{"token": str}`, setzt das Owner-Cookie, 204 |
 | POST | /api/logout | keine | löscht das Owner-Cookie, 204 |
 | GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung; im Fehlerfall 503 mit `{"status": "error"}`, ohne Details |
 | GET | /invite/{token} | gültiger Sitzungstoken | Leseansicht; Sitzung, Buch und Rolle holt sie über `GET /api/invite` |
-| GET | /media/books/{book_id}/{index}_{width}.webp | owner oder Sitzungstoken für das Buch dieser Sitzung | Bildauslieferung |
+| GET | /media/books/{book_id}/{index}_{width}.webp | owner oder Sitzungstoken für ein Buch des Owners der Sitzung | Bildauslieferung |
 | WS | /ws/{session_id} | Sitzungstoken in der `join`-Nachricht | Synchronisation |
 
 Unberechtigter Zugriff: immer 404.
@@ -161,7 +163,9 @@ Jahr.
 
 Ein Sitzungstoken steht im Header `Authorization: Bearer …`. Ausnahmen sind
 `GET /invite/{token}` (im Pfad) und der WebSocket (in der `join`-Nachricht).
-Zugriffe mit Sitzungstoken filtern über die `owner_id` der Sitzung.
+Zugriffe mit Sitzungstoken filtern über die `owner_id` der Sitzung. Ein
+Sitzungstoken darf jedes Buch dieses Owners lesen, samt Bildern, damit das
+Regal funktioniert; Bücher eines anderen Owners ergeben 404.
 
 Obergrenzen: 60 Seiten je Buch, 15 MiB je Bild, 200 MiB je Buch
 (1 MiB = 1024² Byte). Die 200 MiB beziehen sich auf die gespeicherten Dateien
@@ -187,7 +191,8 @@ Anmeldeprüfung. Ein Upload trägt damit höchstens drei Bilder in voller Größ
 | POST /api/pages/{page_id}/ocr | 200 | `{"text": str}`, leer, wenn nichts erkannt wurde |
 | POST /api/sessions | 201 | `{"session_id", "reader_url", "invite_url"}` |
 | POST /api/sessions/{session_id}/close | 204 | leer |
-| GET /api/invite | 200 | `{"session_id", "book_id", "role"}` |
+| GET /api/invite | 200 | `{"session_id", "book_id", "role"}`, `book_id` ist das aktuelle Buch |
+| GET /api/shelf | 200 | Liste von Büchern, sortiert wie `GET /api/books` |
 | POST /api/login | 204 | leer, setzt das Cookie |
 | POST /api/logout | 204 | leer, löscht das Cookie |
 
@@ -278,7 +283,7 @@ Seite 1. Gezählt wird ab 1 in der Reihenfolge des Werks.
 | `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen | AP-11 |
 | `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15 |
 | `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung | AP-11, AP-13 |
-| `/invite/{token}` | Leseansicht | AP-6 |
+| `/invite/{token}` | Leseansicht mit Regal | AP-6, AP-18 |
 
 Die Seiten des Owners verwenden Hash-Adressen. Der Teil nach `#` erreicht den
 Server nie, er muss also nur `/` und `/invite/{token}` ausliefern.
@@ -298,15 +303,19 @@ Client zu Server:
 {"type": "turn", "page": 4}
 {"type": "point", "x": 0.42, "y": 0.31}
 {"type": "wave"}
+{"type": "shelf"}
+{"type": "open", "book_id": "..."}
+{"type": "wish", "book_id": "..."}
 {"type": "bye", "reason": "closed"}
 ```
 
 Server zu Client:
 
 ```json
-{"type": "state", "book_id": "...", "page": 4, "peers": 2}
+{"type": "state", "book_id": "...", "page": 4, "peers": 2, "shelf": false}
 {"type": "point", "x": 0.42, "y": 0.31}
 {"type": "wave"}
+{"type": "wish", "book_id": "..."}
 {"type": "error", "code": "invalid_token"}
 {"type": "bye", "reason": "session_closed"}
 ```
@@ -355,6 +364,31 @@ Regeln:
     neu verbindet, entscheidet allein die Nachricht davor (Regel 8). Fährt der
     Server herunter, schließt er die Verbindungen ohne `bye`; die Clients
     verbinden sich danach wieder.
+
+Regal (AP-17): In einer laufenden Sitzung lässt sich ein weiteres Buch
+öffnen, ohne neue Links. Das Kind darf sich eines wünschen, öffnen darf es nur,
+wer vorliest.
+
+16. `shelf` und `open` darf nur die Rolle `reader` senden; für einen Zuhörer
+    gilt Regel 1. `wish` darf jede Rolle senden.
+17. `shelf` öffnet das Regal: `state` an alle mit `"shelf": true`; `book_id`
+    und `page` bleiben die des zuletzt gelesenen Buchs. Ist das Regal schon
+    offen, ändert sich nichts. Ob das Regal offen ist, steht nur im Speicher;
+    nach einem Neustart des Servers ist es zu.
+18. `open` nennt ein Buch des Owners der Sitzung mit mindestens einer Seite,
+    sonst `malformed`. Ist es ein anderes als das aktuelle, wird es das Buch
+    der Sitzung: Seite 0, Regal zu, `state` an alle, Ereignis `book_change`.
+    `book_id` und `current_page` der Sitzung werden sofort gespeichert, nicht
+    erst nach Regel 5. Ist es das aktuelle Buch, schließt sich nur das Regal,
+    und die Seite bleibt.
+19. `wish` gilt nur bei offenem Regal und für ein Buch aus dem Regal, sonst
+    `malformed`. Der Server schickt `{"type": "wish", "book_id"}` an alle im
+    Raum, den Absender eingeschlossen. In die Tabelle `event` kommt es nicht.
+20. Bei offenem Regal sind `turn` und `point` `malformed`; `wave` geht weiter.
+    Regel 9 gilt nach einem Buchwechsel für die Seiten des neuen Buchs.
+21. `state` enthält immer `shelf`. Clients ignorieren Felder und
+    Nachrichtentypen, die sie nicht kennen. So bleiben Leseansichten, die
+    während eines Updates offen sind, benutzbar.
 
 ## Fehlerkonventionen
 

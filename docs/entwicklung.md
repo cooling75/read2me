@@ -29,6 +29,8 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-14](ap/AP-14-import-link.md) | Import über einen Link | erledigt (`e23dfa5`); am 11. Oktober 2026 wieder entfernt, weil die drei Bibliotheken kein geeignetes Material für Kinder haben |
 | [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | erledigt (`382f5ae`, Nacharbeit `18a1c8c`); im Chromium geprüft mit einem Bibliotheks-PDF (JPEG 2000, JBIG2, Textebene) |
 | [AP-16](ap/AP-16-updates.md) | Gefahrlose Updates | offen |
+| [AP-17](ap/AP-17-regal-server.md) | Bücherregal: Server und Protokoll | offen |
+| [AP-18](ap/AP-18-regal-ansichten.md) | Bücherregal in den Leseansichten | offen |
 
 ## Releases
 
@@ -112,7 +114,7 @@ nachtragen.
 
 ```
 AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬── AP-8
-                       │          │          └── AP-9
+                       │          │          └── AP-9 ── AP-17 ── AP-18
                        │          └── AP-11 ──┬── AP-3 ──┬── AP-6
                        │                      │          └── AP-15 ── AP-14
                        │                      └── AP-13
@@ -123,6 +125,7 @@ AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬
 AP-6 braucht AP-3 und AP-4. AP-8 braucht AP-4 und AP-7. AP-13 braucht
 zusätzlich AP-12, weil es die CI ändert.
 AP-16 braucht AP-1, AP-8 und AP-12, alle erledigt.
+AP-17 braucht AP-4, AP-5 und AP-9; AP-18 braucht AP-17 und AP-6.
 AP-10 ist optional und nur für Instanzen ohne eigenen Reverse Proxy.
 
 ## Wegweiser
