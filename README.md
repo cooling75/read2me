@@ -159,6 +159,13 @@ Pfeiltasten oder der Leertaste. „Live“ zeigt, dass das Kind verbunden ist.
 Bricht die Verbindung ab, bleibt das Bild stehen, und read2me verbindet sich
 von selbst neu.
 
+**Mehrere Bücher an einem Abend.** Wer vorliest, öffnet mit „Bücherregal“ in
+der Kopfleiste das Regal; auf der letzten Seite steht dafür auch „Nächstes Buch
+aussuchen“. Beide sehen jetzt die Titelbilder. Das Kind tippt auf sein
+Wunschbuch, ein Herz zeigt es an. Wer vorliest, wählt ein Buch und öffnet es mit
+„… lesen“, oder kehrt mit „Zurück zum Buch“ zum aktuellen zurück. Die Links
+bleiben dieselben.
+
 **Beenden.** Auf der Startseite „Sitzung beenden“ wählen. Danach zeigen beide
 Ansichten „Das Vorlesen ist zu Ende.“, und die Links gelten nicht mehr. Ohne
 Beenden laufen sie nach vier Stunden ab.

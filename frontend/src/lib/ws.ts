@@ -1,9 +1,10 @@
 /** Sync-Verbindung zu `/ws/{session_id}` (docs/SPEC.md, Sync-Protokoll). */
 
 export type ServerMessage =
-  | { type: "state"; book_id: string; page: number; peers: number }
+  | { type: "state"; book_id: string; page: number; peers: number; shelf: boolean }
   | { type: "point"; x: number; y: number }
   | { type: "wave" }
+  | { type: "wish"; book_id: string }
   | { type: "error"; code: string }
   | { type: "bye"; reason: string };
 
@@ -11,6 +12,9 @@ export type ClientMessage =
   | { type: "turn"; page: number }
   | { type: "point"; x: number; y: number }
   | { type: "wave" }
+  | { type: "shelf" }
+  | { type: "open"; book_id: string }
+  | { type: "wish"; book_id: string }
   | { type: "bye"; reason: string };
 
 /** Nach diesen Fehlern verbindet sich der Client nicht neu (Sync-Regel 8). */

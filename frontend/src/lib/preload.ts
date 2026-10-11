@@ -17,7 +17,7 @@ export function pickWidth(
   return WIDTHS.find((width) => width >= needed) ?? WIDTHS[WIDTHS.length - 1];
 }
 
-async function fetchImage(url: string, token: string): Promise<string> {
+export async function fetchImage(url: string, token: string): Promise<string> {
   let failure: unknown;
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     if (attempt > 0) {

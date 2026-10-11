@@ -1,6 +1,6 @@
 import "../styles/read.css";
-import type { BookWithPages, Page } from "../lib/api";
-import { pickWidth, preloadBook, revokeAll } from "../lib/preload";
+import type { Book, BookWithPages, Page } from "../lib/api";
+import { fetchImage, pickWidth, preloadBook, revokeAll } from "../lib/preload";
 import { connectSync } from "../lib/ws";
 import type { ServerMessage, Sync } from "../lib/ws";
 
@@ -91,50 +91,126 @@ async function run(root: HTMLElement, token: string): Promise<void> {
   let urls: string[] = [];
   let ended = false;
   let view: View | null = null;
-  let latest: { page: number; peers: number } | null = null;
+  let latest: StateMessage | null = null;
   let connected = false;
   let onKey: ((event: KeyboardEvent) => void) | null = null;
+  /** Das Buch, das gerade angezeigt oder geladen wird. */
+  let target = "";
+  /** Zählt die Ladevorgänge; ein älterer gibt sein Ergebnis wieder frei (der neueste gewinnt). */
+  let generation = 0;
+
+  const detach = () => {
+    if (onKey !== null) {
+      document.removeEventListener("keydown", onKey);
+      onKey = null;
+    }
+    view?.destroy();
+    view = null;
+    revokeAll(urls);
+    urls = [];
+  };
 
   const end = (reason: string) => {
     if (ended) {
       return;
     }
     ended = true;
-    if (onKey !== null) {
-      document.removeEventListener("keydown", onKey);
-    }
-    revokeAll(urls);
-    urls = [];
+    generation += 1;
+    detach();
     showEnd(root, reason);
   };
 
-  const loading = h("progress", { max: "1", value: "0", "aria-label": "Buch wird geladen" });
+  let sync: Sync | null = null;
+
+  const load = async (bookId: string, first: boolean): Promise<void> => {
+    const mine = ++generation;
+    target = bookId;
+    detach();
+    const loading = h("progress", { max: "1", value: "0", "aria-label": "Buch wird geladen" });
+    root.replaceChildren(
+      h("main", { class: "end" }, h("p", {}, "Das Buch wird geladen …"), loading),
+    );
+
+    let book: BookWithPages;
+    let loaded: string[];
+    let stage = "invalid_token";
+    try {
+      book = await getJson<BookWithPages>(`/api/books/${encodeURIComponent(bookId)}`, token);
+      if (mine !== generation) {
+        return;
+      }
+      stage = "load_failed";
+      loaded = await preloadBook(book.pages, token, pickWidth(), (done, total) => {
+        loading.value = total === 0 ? 1 : done / total;
+      });
+    } catch {
+      if (mine === generation) {
+        sync?.leave();
+        end(first ? stage : "load_failed");
+      }
+      return;
+    }
+    if (mine !== generation) {
+      revokeAll(loaded);
+      return;
+    }
+
+    urls = loaded;
+    view = buildView(root, role, book, urls, {
+      turn: (page) => sync?.send({ type: "turn", page }),
+      point: (point) => sync?.send({ type: "point", ...point }),
+      wave: () => sync?.send({ type: "wave" }),
+      shelf: () => sync?.send({ type: "shelf" }),
+      open: (id) => sync?.send({ type: "open", book_id: id }),
+      wish: (id) => sync?.send({ type: "wish", book_id: id }),
+      leave: () => {
+        sync?.leave();
+        end("closed");
+      },
+      token,
+    });
+    onKey = view.onKey;
+    if (onKey !== null) {
+      document.addEventListener("keydown", onKey);
+    }
+    view.setConnected(connected);
+    if (latest !== null) {
+      view.setState(latest);
+    }
+  };
+
   root.replaceChildren(
-    h("main", { class: "end" }, h("p", {}, "Das Buch wird geladen …"), loading),
+    h("main", { class: "end" }, h("p", {}, "Das Buch wird geladen …"), h("progress", { max: "1", value: "0" })),
   );
 
   let invite: Invite;
-  let book: BookWithPages;
   try {
     invite = await getJson<Invite>("/api/invite", token);
-    book = await getJson<BookWithPages>(`/api/books/${encodeURIComponent(invite.book_id)}`, token);
   } catch {
     end("invalid_token");
     return;
   }
+  const role = invite.role;
+  target = invite.book_id;
 
   const onMessage = (message: ServerMessage) => {
     if (message.type === "state") {
-      latest = { page: message.page, peers: message.peers };
-      view?.setState(latest);
+      latest = message;
+      if (message.book_id !== target) {
+        void load(message.book_id, false);
+      } else {
+        view?.setState(message);
+      }
     } else if (message.type === "point") {
       view?.showPoint(message);
     } else if (message.type === "wave") {
       view?.showWave();
+    } else if (message.type === "wish") {
+      view?.showWish(message.book_id);
     }
   };
 
-  const sync: Sync = connectSync({
+  sync = connectSync({
     sessionId: invite.session_id,
     token,
     onMessage,
@@ -145,53 +221,204 @@ async function run(root: HTMLElement, token: string): Promise<void> {
     onEnd: end,
   });
 
-  try {
-    urls = await preloadBook(book.pages, token, pickWidth(), (done, total) => {
-      loading.value = total === 0 ? 1 : done / total;
-    });
-  } catch {
-    sync.leave();
-    end("load_failed");
-    return;
-  }
-  if (ended) {
-    revokeAll(urls);
-    urls = [];
-    return;
-  }
-
-  view = buildView(root, invite.role, book, urls, {
-    turn: (page) => sync.send({ type: "turn", page }),
-    point: (point) => sync.send({ type: "point", ...point }),
-    wave: () => sync.send({ type: "wave" }),
-    leave: () => {
-      sync.leave();
-      end("closed");
-    },
-  });
-  onKey = view.onKey;
-  if (onKey !== null) {
-    document.addEventListener("keydown", onKey);
-  }
-  view.setConnected(connected);
-  if (latest !== null) {
-    view.setState(latest);
-  }
+  await load(invite.book_id, true);
 }
+
+type StateMessage = Extract<ServerMessage, { type: "state" }>;
 
 interface Actions {
   turn: (page: number) => void;
   point: (point: Point) => void;
   wave: () => void;
+  shelf: () => void;
+  open: (bookId: string) => void;
+  wish: (bookId: string) => void;
   leave: () => void;
+  token: string;
 }
 
 interface View {
-  setState: (state: { page: number; peers: number }) => void;
+  setState: (state: { page: number; peers: number; shelf: boolean }) => void;
   setConnected: (connected: boolean) => void;
   showPoint: (point: Point) => void;
   showWave: () => void;
+  showWish: (bookId: string) => void;
+  /** Gibt die Titelbilder des Regals frei. */
+  destroy: () => void;
   onKey: ((event: KeyboardEvent) => void) | null;
+}
+
+interface Shelf {
+  element: HTMLElement;
+  setOpen: (open: boolean) => void;
+  showWish: (bookId: string) => void;
+  destroy: () => void;
+}
+
+/** Das Regal beider Rollen: Titelbilder aus `GET /api/shelf`, Titel nur als Text. */
+function buildShelf(
+  reader: boolean,
+  currentId: string,
+  actions: Pick<Actions, "open" | "wish" | "token">,
+): Shelf {
+  const status = h("p", { class: "shelf-status", role: "status" });
+  const note = h("p", { class: "shelf-note", role: "status" });
+  note.hidden = true;
+  const grid = h("ul", { class: "shelf-grid" });
+  const readButton = h("button", { class: "shelf-read", type: "button" });
+  readButton.hidden = true;
+  const back = h("button", { class: "shelf-back", type: "button" }, "Zurück zum Buch");
+  back.addEventListener("click", () => actions.open(currentId));
+  const bar = h("div", { class: "shelf-actions" }, readButton, back);
+  const element = h(
+    "section",
+    { class: "shelf", "aria-label": "Bücherregal" },
+    h("h2", {}, "Bücherregal"),
+    note,
+    status,
+    grid,
+  );
+  if (reader) {
+    element.append(bar);
+  }
+  element.hidden = true;
+
+  let generation = 0;
+  let books: Book[] = [];
+  let covers: string[] = [];
+  let selected: string | null = null;
+  let wished: string | null = null;
+  const tiles = new Map<string, HTMLElement>();
+
+  const titleOf = (id: string) => books.find((book) => book.id === id)?.title ?? "";
+
+  const showHearts = () => {
+    for (const [id, tile] of tiles) {
+      tile.classList.toggle("wished", id === wished);
+      const heart = tile.querySelector<HTMLElement>(".shelf-heart");
+      if (heart !== null) {
+        heart.hidden = id !== wished;
+      }
+    }
+    if (reader && wished !== null && books.some((book) => book.id === wished)) {
+      note.textContent = `Gewünscht: ${titleOf(wished)}`;
+      note.hidden = false;
+    }
+  };
+
+  const select = (id: string) => {
+    selected = id;
+    for (const [bookId, tile] of tiles) {
+      tile.classList.toggle("selected", bookId === id);
+      tile.setAttribute("aria-pressed", String(bookId === id));
+    }
+    // Der Hinweis gilt bis zur nächsten Wahl.
+    note.hidden = true;
+    readButton.textContent = `„${titleOf(id)}“ lesen`;
+    readButton.hidden = false;
+  };
+
+  readButton.addEventListener("click", () => {
+    if (selected !== null) {
+      actions.open(selected);
+    }
+  });
+
+  const build = (book: Book): HTMLElement => {
+    const picture = h("img", { class: "shelf-cover", alt: "" });
+    const heart = h("span", { class: "shelf-heart", "aria-label": "Gewünscht" }, "♥");
+    heart.hidden = true;
+    const children: (Node | string)[] = [
+      h("span", { class: "shelf-frame" }, picture, heart),
+      h("span", { class: "shelf-title" }, book.title),
+    ];
+    if (book.id === currentId) {
+      children.push(h("span", { class: "shelf-badge" }, "Gerade gelesen"));
+    }
+    const tile = reader
+      ? h("button", { class: "shelf-tile", type: "button", "aria-pressed": "false" }, ...children)
+      : h("div", { class: "shelf-tile" }, ...children);
+    tile.addEventListener("click", () => (reader ? select(book.id) : actions.wish(book.id)));
+    tiles.set(book.id, tile);
+    return tile;
+  };
+
+  const load = async (mine: number) => {
+    status.textContent = "Das Regal wird geladen …";
+    status.hidden = false;
+    let list: Book[];
+    try {
+      list = await getJson<Book[]>("/api/shelf", actions.token);
+    } catch {
+      if (mine === generation) {
+        status.textContent = "Das Regal konnte nicht geladen werden.";
+      }
+      return;
+    }
+    if (mine !== generation) {
+      return;
+    }
+    books = list;
+    status.hidden = list.length > 0;
+    if (list.length === 0) {
+      status.textContent = "Im Regal steht noch kein Buch.";
+    }
+    grid.replaceChildren(...list.map((book) => h("li", {}, build(book))));
+    showHearts();
+    await Promise.all(
+      list.map(async (book) => {
+        try {
+          const url = await fetchImage(
+            `/media/books/${encodeURIComponent(book.id)}/0_480.webp`,
+            actions.token,
+          );
+          if (mine !== generation) {
+            URL.revokeObjectURL(url);
+            return;
+          }
+          covers.push(url);
+          tiles.get(book.id)?.querySelector<HTMLImageElement>(".shelf-cover")?.setAttribute("src", url);
+        } catch {
+          // Ohne Titelbild bleibt der Titel als Text.
+        }
+      }),
+    );
+  };
+
+  const clear = () => {
+    generation += 1;
+    revokeAll(covers);
+    covers = [];
+    books = [];
+    tiles.clear();
+    grid.replaceChildren();
+    selected = null;
+    wished = null;
+    note.hidden = true;
+    readButton.hidden = true;
+  };
+
+  return {
+    element,
+    setOpen: (open) => {
+      if (open === !element.hidden) {
+        return;
+      }
+      clear();
+      element.hidden = !open;
+      if (open) {
+        void load(generation);
+      }
+    },
+    showWish: (bookId) => {
+      if (element.hidden) {
+        return;
+      }
+      wished = bookId;
+      showHearts();
+    },
+    destroy: clear,
+  };
 }
 
 function buildView(
@@ -222,6 +449,8 @@ function buildView(
     element.style.left = `${rect.left + x * rect.width}px`;
     element.style.top = `${rect.top + y * rect.height}px`;
   };
+
+  const shelf = buildShelf(reader, book.id, actions);
 
   const flash = (element: HTMLElement, ms: number) => {
     art.append(element);
@@ -254,15 +483,20 @@ function buildView(
       actions.leave();
     });
     art.addEventListener("click", () => actions.wave());
-    root.replaceChildren(h("main", { class: "child" }, art, exit, hint));
+    root.replaceChildren(h("main", { class: "child" }, art, exit, shelf.element, hint));
     setPage(0);
     return {
-      setState: ({ page }) => setPage(Math.min(page, pages.length - 1)),
+      setState: ({ page, shelf: open }) => {
+        setPage(Math.min(page, pages.length - 1));
+        shelf.setOpen(open === true);
+      },
       setConnected: (connected) => {
         hint.hidden = connected;
       },
       showPoint,
       showWave,
+      showWish: shelf.showWish,
+      destroy: shelf.destroy,
       onKey: null,
     };
   }
@@ -273,6 +507,11 @@ function buildView(
   const counter = h("span", { class: "counter" });
   const previous = h("button", { class: "turn", type: "button" }, "← Zurück");
   const next = h("button", { class: "turn next", type: "button" }, "Weiter →");
+  const shelfButton = h("button", { class: "bar-shelf", type: "button" }, "Bücherregal");
+  shelfButton.addEventListener("click", () => actions.shelf());
+  const nextBook = h("button", { class: "next-book", type: "button" }, "Nächstes Buch aussuchen");
+  nextBook.addEventListener("click", () => actions.shelf());
+  nextBook.hidden = true;
   const pill = h("span", { class: "pill" }, h("i", { class: "led" }), "Wartet auf Zuhörer");
   const pillLabel = pill.lastChild as Text;
 
@@ -300,10 +539,11 @@ function buildView(
     h(
       "main",
       { class: "reader" },
-      h("header", { class: "bar" }, h("span", { class: "title" }, book.title), pill),
+      h("header", { class: "bar" }, h("span", { class: "title" }, book.title), shelfButton, pill),
       art,
-      h("section", { class: "text" }, text, ask),
+      h("section", { class: "text" }, text, ask, nextBook),
       h("footer", { class: "controls" }, previous, counter, next),
+      shelf.element,
       hint,
     ),
   );
@@ -318,12 +558,14 @@ function buildView(
     counter.textContent = `${index + 1} / ${pages.length}`;
     previous.disabled = index === 0;
     next.disabled = index === pages.length - 1;
+    nextBook.hidden = index !== pages.length - 1;
   };
   render(0);
 
   return {
-    setState: ({ page, peers }) => {
+    setState: ({ page, peers, shelf: open }) => {
       render(Math.min(page, pages.length - 1));
+      shelf.setOpen(open === true);
       pill.classList.toggle("live", peers > 1);
       pillLabel.data = peers > 1 ? "Live" : "Wartet auf Zuhörer";
     },
@@ -332,7 +574,13 @@ function buildView(
     },
     showPoint,
     showWave,
+    showWish: shelf.showWish,
+    destroy: shelf.destroy,
     onKey: (event) => {
+      // Bei offenem Regal wäre turn malformed (Sync-Regel 20).
+      if (!shelf.element.hidden) {
+        return;
+      }
       if (event.key === "ArrowRight" || event.key === " ") {
         event.preventDefault();
         go(1);

@@ -50,10 +50,10 @@ class FakeSocket {
   }
 }
 
-function pages(count: number) {
+function pages(count: number, bookId = "b1") {
   return Array.from({ length: count }, (_, index) => ({
-    id: `p${index}`,
-    book_id: "b1",
+    id: `${bookId}p${index}`,
+    book_id: bookId,
     index,
     width: 1080,
     height: 810,
@@ -66,16 +66,41 @@ interface Server {
   mediaCalls: { path: string; authorization: string | null }[];
   pending: (() => void)[];
   hold: boolean;
+  /** Anzahl Anfragen je Pfad. */
+  calls: string[];
+  /** Pfade, die erst auf Zuruf antworten. */
+  holdBooks: Map<string, () => void>;
 }
 
+const SHELF = [
+  { id: "b1", title: "Der Mond", page_count: 3 },
+  { id: "b2", title: "<b>Die Sonne</b>", page_count: 2 },
+].map((book) => ({ ...book, created_at: "2026-10-08T19:30:00Z" }));
+
 function installServer(role: "reader" | "listener", count = 3): Server {
-  const server: Server = { mediaCalls: [], pending: [], hold: false };
+  const server: Server = { mediaCalls: [], pending: [], hold: false, calls: [], holdBooks: new Map() };
   vi.stubGlobal(
     "fetch",
     vi.fn((path: string, init: RequestInit = {}) => {
       const authorization = new Headers(init.headers).get("Authorization");
       if (authorization !== `Bearer ${TOKEN}`) {
         return Promise.resolve(Response.json({ detail: "Not Found" }, { status: 404 }));
+      }
+      server.calls.push(path);
+      if (path === "/api/shelf") {
+        return Promise.resolve(Response.json(SHELF));
+      }
+      if (path === "/api/books/b2" || path === "/api/books/b3") {
+        const id = path.slice("/api/books/".length);
+        const answer = () =>
+          Response.json({ ...SHELF[1], id, page_count: 2, title: `Buch ${id}`, pages: pages(2, id) });
+        return new Promise<Response>((resolve) => {
+          if (server.holdBooks.has(id)) {
+            server.holdBooks.set(id, () => resolve(answer()));
+          } else {
+            resolve(answer());
+          }
+        });
       }
       if (path === "/api/invite") {
         return Promise.resolve(Response.json({ session_id: "s1", book_id: "b1", role }));
@@ -127,7 +152,11 @@ function socket(): FakeSocket {
 
 function connect(page = 0, peers = 2): void {
   socket().open();
-  socket().receive({ type: "state", book_id: "b1", page, peers });
+  socket().receive({ type: "state", book_id: "b1", page, peers, shelf: false });
+}
+
+function state(bookId: string, shelf: boolean, page = 0): void {
+  socket().receive({ type: "state", book_id: bookId, page, peers: 2, shelf });
 }
 
 beforeEach(() => {
@@ -398,6 +427,233 @@ describe("Verbindung", () => {
     socket().receive({ type: "error", code: "malformed" });
     expect(root.querySelector(".end")).toBeNull();
     expect(root.querySelector(".reader")).not.toBeNull();
+  });
+});
+
+const labels = (root: HTMLElement) =>
+  [...root.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.textContent);
+
+describe("Regal: Vorleser", () => {
+  test("Knopf Bücherregal immer, Nächstes Buch aussuchen nur auf der letzten Seite; beide senden shelf", async () => {
+    const { root } = await start("reader");
+    connect(0);
+    const bar = root.querySelector<HTMLButtonElement>(".bar-shelf")!;
+    const nextBook = root.querySelector<HTMLButtonElement>(".next-book")!;
+    expect(bar.textContent).toBe("Bücherregal");
+    expect(nextBook.hidden).toBe(true);
+    state("b1", false, 2);
+    expect(nextBook.hidden).toBe(false);
+    expect(nextBook.textContent).toBe("Nächstes Buch aussuchen");
+    expect(root.querySelector(".text")!.contains(nextBook)).toBe(true);
+    socket().sent.length = 0;
+    bar.click();
+    nextBook.click();
+    expect(socket().sent).toEqual([{ type: "shelf" }, { type: "shelf" }]);
+  });
+
+  test("zeigt bei shelf true das Regal mit Titelbildern, Titeln als Text und Markierung", async () => {
+    const { server, root } = await start("reader");
+    connect(0);
+    state("b1", true);
+    await settle();
+    expect(server.calls).toContain("/api/shelf");
+    const tiles = [...root.querySelectorAll<HTMLElement>(".shelf-tile")];
+    expect(tiles).toHaveLength(2);
+    expect(tiles[0].textContent).toContain("Gerade gelesen");
+    expect(tiles[1].textContent).not.toContain("Gerade gelesen");
+    // Ein Titel mit HTML erscheint als Text.
+    expect(tiles[1].querySelector(".shelf-title")!.textContent).toBe("<b>Die Sonne</b>");
+    expect(root.querySelector(".shelf b")).toBeNull();
+    expect(tiles.every((tile) => tile.querySelector("img")!.getAttribute("src")!.startsWith("blob:"))).toBe(true);
+    const covers = server.mediaCalls.map((call) => call.path).filter((path) => path.endsWith("0_480.webp"));
+    expect(covers.sort()).toEqual(["/media/books/b1/0_480.webp", "/media/books/b2/0_480.webp"]);
+    expect(root.querySelector<HTMLElement>(".shelf")!.hidden).toBe(false);
+
+    state("b1", false);
+    expect(root.querySelector<HTMLElement>(".shelf")!.hidden).toBe(true);
+  });
+
+  test("Auswahl markiert, „{Titel}“ lesen sendet open, Zurück zum Buch sendet open mit dem aktuellen Buch", async () => {
+    const { root } = await start("reader");
+    connect(0);
+    state("b1", true);
+    await settle();
+    const read = root.querySelector<HTMLButtonElement>(".shelf-read")!;
+    expect(read.hidden).toBe(true);
+    root.querySelectorAll<HTMLElement>(".shelf-tile")[1].click();
+    expect(root.querySelectorAll(".shelf-tile")[1].classList.contains("selected")).toBe(true);
+    expect(read.hidden).toBe(false);
+    expect(read.textContent).toBe("„<b>Die Sonne</b>“ lesen");
+    socket().sent.length = 0;
+    read.click();
+    root.querySelector<HTMLButtonElement>(".shelf-back")!.click();
+    expect(socket().sent).toEqual([
+      { type: "open", book_id: "b2" },
+      { type: "open", book_id: "b1" },
+    ]);
+  });
+
+  test("ein wish zeigt Herz auf dem richtigen Titelbild und den Hinweis bis zur nächsten Wahl", async () => {
+    const { root } = await start("reader");
+    connect(0);
+    state("b1", true);
+    await settle();
+    socket().receive({ type: "wish", book_id: "b2" });
+    const tiles = [...root.querySelectorAll<HTMLElement>(".shelf-tile")];
+    expect(tiles[1].querySelector<HTMLElement>(".shelf-heart")!.hidden).toBe(false);
+    expect(tiles[0].querySelector<HTMLElement>(".shelf-heart")!.hidden).toBe(true);
+    const note = root.querySelector<HTMLElement>(".shelf-note")!;
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe("Gewünscht: <b>Die Sonne</b>");
+    tiles[0].click();
+    expect(note.hidden).toBe(true);
+  });
+
+  test("Tasten blättern bei offenem Regal nicht", async () => {
+    await start("reader");
+    connect(0);
+    state("b1", true);
+    socket().sent.length = 0;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(socket().sent).toEqual([]);
+  });
+});
+
+describe("Regal: Kind", () => {
+  test("zeigt das Regal ohne weitere Knöpfe; ein Tipp sendet wish, ein wish zeigt das Herz", async () => {
+    const { root } = await start("listener");
+    connect(0);
+    state("b1", true);
+    await settle();
+    expect(root.querySelectorAll(".shelf-tile")).toHaveLength(2);
+    expect(labels(root)).toEqual(["Beenden"]);
+    expect(root.querySelector(".shelf [tabindex], .shelf a, .shelf button")).toBeNull();
+    socket().sent.length = 0;
+    root.querySelectorAll<HTMLElement>(".shelf-tile")[1].click();
+    expect(socket().sent).toEqual([{ type: "wish", book_id: "b2" }]);
+    socket().receive({ type: "wish", book_id: "b2" });
+    expect(
+      root.querySelectorAll(".shelf-tile")[1].querySelector<HTMLElement>(".shelf-heart")!.hidden,
+    ).toBe(false);
+    expect(root.querySelector(".shelf-note")!.hasAttribute("hidden")).toBe(true);
+  });
+
+  test("beim Neuverbinden gibt der erste state das Regal vor", async () => {
+    const { root } = await start("listener");
+    connect(0);
+    socket().drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    socket().open();
+    state("b1", true);
+    await settle();
+    expect(root.querySelector<HTMLElement>(".shelf")!.hidden).toBe(false);
+  });
+});
+
+describe("Buchwechsel", () => {
+  test("ein state mit anderem book_id lädt das neue Buch mit Bildern und zeigt dessen Seite; alte Blob-URLs sind frei", async () => {
+    const { server, root } = await start("reader");
+    const revoked: string[] = [];
+    vi.stubGlobal("URL", {
+      createObjectURL: (() => {
+        let n = 100;
+        return () => `blob:neu-${n++}`;
+      })(),
+      revokeObjectURL: (url: string) => revoked.push(url),
+    });
+    connect(0);
+    const old = [...root.querySelectorAll<HTMLImageElement>(".picture")].map((i) => i.getAttribute("src"));
+    expect(old[0]).toMatch(/^blob:bild-/);
+
+    state("b2", false, 1);
+    await settle();
+    expect(server.calls).toContain("/api/books/b2");
+    expect(server.mediaCalls.filter((call) => call.path.startsWith("/media/books/b2/")).length).toBe(2);
+    expect(revoked.length).toBe(3);
+    expect(root.querySelector(".title")!.textContent).toBe("Buch b2");
+    expect(root.querySelector(".story")!.textContent).toBe("Text 1");
+    expect(root.querySelector(".counter")!.textContent).toBe("2 / 2");
+    expect(root.querySelector(".picture")!.getAttribute("src")).toMatch(/^blob:neu-/);
+  });
+
+  test("zeigt beim Laden den Ladebildschirm", async () => {
+    const { server, root } = await start("listener");
+    connect(0);
+    server.hold = true;
+    state("b2", false);
+    await settle();
+    expect(root.querySelector(".end progress")).not.toBeNull();
+    expect(root.querySelector(".child")).toBeNull();
+  });
+
+  test("zwei schnelle Wechsel enden beim neuesten Buch", async () => {
+    const { server, root } = await start("reader");
+    connect(0);
+    server.holdBooks.set("b2", () => undefined);
+    state("b2", false);
+    await settle();
+    state("b3", false);
+    await settle();
+    // b3 ist fertig, b2 kommt zu spät.
+    server.holdBooks.get("b2")!();
+    await settle();
+    expect(root.querySelector(".title")!.textContent).toBe("Buch b3");
+  });
+
+  test("kommt der ältere Wechsel zuerst an, gewinnt trotzdem das neueste", async () => {
+    const { server, root } = await start("reader");
+    connect(0);
+    server.holdBooks.set("b2", () => undefined);
+    server.holdBooks.set("b3", () => undefined);
+    state("b2", false);
+    await settle();
+    state("b3", false);
+    await settle();
+    server.holdBooks.get("b2")!();
+    await settle();
+    expect(root.querySelector(".reader")).toBeNull();
+    server.holdBooks.get("b3")!();
+    await settle();
+    expect(root.querySelector(".title")!.textContent).toBe("Buch b3");
+    expect(root.querySelectorAll(".reader")).toHaveLength(1);
+  });
+
+  test("die Titelbilder werden beim Schließen des Regals freigegeben", async () => {
+    const { root } = await start("reader");
+    const revoked: string[] = [];
+    vi.stubGlobal("URL", {
+      createObjectURL: (() => {
+        let n = 0;
+        return () => `blob:titel-${n++}`;
+      })(),
+      revokeObjectURL: (url: string) => revoked.push(url),
+    });
+    connect(0);
+    state("b1", true);
+    await settle();
+    state("b1", false);
+    expect(revoked.sort()).toEqual(["blob:titel-0", "blob:titel-1"]);
+    expect(root.querySelectorAll(".shelf-tile")).toHaveLength(0);
+  });
+});
+
+describe("Stil Regal", () => {
+  test("zwei Spalten, Bedienelemente mindestens 44 Pixel, kein horizontales Scrollen", async () => {
+    const fs = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as {
+      readFileSync(path: string, encoding: "utf8"): string;
+    };
+    const css = fs.readFileSync(
+      decodeURIComponent(import.meta.url.replace("file://", "")).replace(/[^/]*$/, "../styles/read.css"),
+      "utf8",
+    );
+    expect(/\.shelf-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/.test(css)).toBe(true);
+    expect(/\.shelf\s*\{[^}]*overflow-y:\s*auto/.test(css)).toBe(true);
+    for (const name of ["bar-shelf", "next-book", "shelf-read", "shelf-back", "shelf-tile"]) {
+      const rule = new RegExp(`\\.${name}[^{]*\\{([^}]*)\\}`).exec(css);
+      expect(rule, name).not.toBeNull();
+    }
+    expect(css).toMatch(/min-height:\s*44px/);
+    expect(css).toMatch(/min-width:\s*44px/);
   });
 });
 
