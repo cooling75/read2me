@@ -695,4 +695,49 @@ describe("Stil", () => {
     expect(rule).not.toBeNull();
     expect(rule![1]).toMatch(/white-space:\s*pre-line\s*;/);
   });
+
+  test("read.css gestaltet Klassen der Owner-Seiten nur innerhalb von .child und .reader", async () => {
+    // Alle Stile landen in einem Bundle. Eine freie Regel hier trifft auch Startseite, Buch und
+    // Import; so hat das Regal aus AP-18 die Bücherliste der Startseite über alles gelegt.
+    const fs = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as {
+      readFileSync(path: string, encoding: "utf8"): string;
+    };
+    const here = decodeURIComponent(import.meta.url.replace("file://", ""));
+    const source = (name: string) =>
+      fs.readFileSync(here.replace(/[^/]*$/, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+    const owner = new Set<string>();
+    for (const file of ["home.ts", "book.ts", "import.ts"]) {
+      for (const [, list] of source(file).matchAll(/class: "([^"]*)"/g)) {
+        list.split(/\s+/).forEach((cls) => owner.add(cls));
+      }
+      for (const [, cls] of source(file).matchAll(/classList\.(?:add|toggle)\("([^"]+)"/g)) {
+        owner.add(cls);
+      }
+    }
+    for (const file of ["../styles/home.css", "../styles/import.css"]) {
+      for (const [, cls] of source(file).matchAll(/\.([a-z][\w-]*)/g)) {
+        owner.add(cls);
+      }
+    }
+
+    const free: string[] = [];
+    for (const [, prelude] of source("../styles/read.css").matchAll(/([^{}]+)\{/g)) {
+      if (prelude.trim().startsWith("@")) {
+        continue;
+      }
+      for (const selector of prelude.split(",").map((part) => part.trim())) {
+        const first = selector.split(/[\s>+~]+/)[0];
+        if (/^\.(child|reader)\b/.test(first)) {
+          continue;
+        }
+        for (const [, cls] of first.matchAll(/\.([a-z][\w-]*)/g)) {
+          if (owner.has(cls)) {
+            free.push(`${selector} (.${cls})`);
+          }
+        }
+      }
+    }
+    expect(free).toEqual([]);
+  });
 });
