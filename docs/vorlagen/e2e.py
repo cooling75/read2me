@@ -190,14 +190,15 @@ def http_part(client: httpx2.Client) -> dict[str, str]:
         == 200,
         "Bild mit Sitzungstoken: 200",
     )
+    # Seit AP-17 liest ein Sitzungstoken jedes Buch des Owners, für das Regal.
     check(
         client.get(f"/media/books/{other['id']}/0_480.webp", headers=bearer(listener)).status_code
-        == 404,
-        "Bild eines anderen Buchs mit Sitzungstoken: 404",
+        == 200,
+        "Bild eines anderen Buchs des Owners mit Sitzungstoken: 200",
     )
     check(
-        client.get(f"/api/books/{other['id']}", headers=bearer(listener)).status_code == 404,
-        "Anderes Buch mit Sitzungstoken: 404",
+        client.get(f"/api/books/{other['id']}", headers=bearer(listener)).status_code == 200,
+        "Anderes Buch des Owners mit Sitzungstoken: 200",
     )
     check(
         client.delete(f"/api/books/{book['id']}", headers=bearer(reader)).status_code == 404,
@@ -240,7 +241,8 @@ async def sync_part(ids: dict[str, str], client: httpx2.Client) -> None:
         await reader.send(json.dumps({"type": "join", "token": ids["reader"]}))
         state = await recv(reader)
         check(
-            state == {"type": "state", "book_id": ids["book"], "page": 0, "peers": 1},
+            state
+            == {"type": "state", "book_id": ids["book"], "page": 0, "peers": 1, "shelf": False},
             "Vorleser: join liefert state (Seite 0, 1 peer)",
         )
         await listener.send(json.dumps({"type": "join", "token": ids["listener"]}))
@@ -297,6 +299,46 @@ async def sync_part(ids: dict[str, str], client: httpx2.Client) -> None:
                     await recv(stranger) == {"type": "error", "code": "invalid_token"},
                     "join mit falschem Token: invalid_token",
                 )
+
+            # Regal (AP-17): öffnen, Wunsch des Kindes, anderes Buch öffnen.
+            r = client.get("/api/shelf", headers=bearer(ids["listener"]))
+            on_shelf = [b["id"] for b in r.json()] if r.status_code == 200 else []
+            check(
+                r.status_code == 200 and {ids["book"], ids["other"]} <= set(on_shelf),
+                "Regal mit Sitzungstoken: 200, beide Bücher",
+            )
+            await reader.send(json.dumps({"type": "shelf"}))
+            s1, s2 = await recv(reader), await recv(again)
+            check(
+                s1 == s2 and s1.get("shelf") is True and s1.get("book_id") == ids["book"],
+                "shelf des Vorlesers: Regal bei beiden offen",
+            )
+            await again.send(json.dumps({"type": "wish", "book_id": ids["other"]}))
+            w1, w2 = await recv(reader), await recv(again)
+            check(
+                w1 == w2 == {"type": "wish", "book_id": ids["other"]},
+                "wish des Kindes erreicht beide",
+            )
+            await again.send(json.dumps({"type": "open", "book_id": ids["other"]}))
+            try:
+                msg = await recv(again, 0.5)
+                check(False, f"open des Kindes bleibt ohne Antwort (bekam {msg})")
+            except TimeoutError:
+                check(True, "open des Kindes wird still verworfen")
+            await reader.send(json.dumps({"type": "open", "book_id": ids["other"]}))
+            o1, o2 = await recv(reader), await recv(again)
+            opened = {
+                "type": "state",
+                "book_id": ids["other"],
+                "page": 0,
+                "peers": 2,
+                "shelf": False,
+            }
+            check(o1 == o2 == opened, "open des Vorlesers: anderes Buch, Seite 0, Regal zu")
+            invite = client.get("/api/invite", headers=bearer(ids["listener"])).json()
+            check(
+                invite.get("book_id") == ids["other"], "Nach dem Wechsel nennt /api/invite das Buch"
+            )
 
             r = client.post(f"/api/sessions/{ids['session']}/close", headers=owner())
             check(r.status_code == 204, "Sitzung schließen: 204")
