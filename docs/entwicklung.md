@@ -28,8 +28,8 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | erledigt (`341f763`); im Container geprüft: Erkennung einer echten Seite, 404 ohne Anmeldung, 503 ohne Tesseract, Logs ohne Text |
 | [AP-14](ap/AP-14-import-link.md) | Import über einen Link | erledigt (`e23dfa5`); am 11. Oktober 2026 wieder entfernt, weil die drei Bibliotheken kein geeignetes Material für Kinder haben |
 | [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | erledigt (`382f5ae`, Nacharbeit `18a1c8c`); im Chromium geprüft mit einem Bibliotheks-PDF (JPEG 2000, JBIG2, Textebene) |
-| [AP-16](ap/AP-16-updates.md) | Gefahrlose Updates | offen |
-| [AP-17](ap/AP-17-regal-server.md) | Bücherregal: Server und Protokoll | offen |
+| [AP-16](ap/AP-16-updates.md) | Gefahrlose Updates | erledigt (`8330164`, Nacharbeit `7a46549`); Update-Test lokal von einem selbst gebauten `v1.0.0` aus grün; Anmeldung am privaten Paket und Kette bis zum Release erst beim nächsten Tag auf GitHub geprüft |
+| [AP-17](ap/AP-17-regal-server.md) | Bücherregal: Server und Protokoll | erledigt (`f4e30b6`); gegen einen echten Container mit der Vorlage `e2e.py` geprüft, 50 von 50 |
 | [AP-18](ap/AP-18-regal-ansichten.md) | Bücherregal in den Leseansichten | offen |
 
 ## Releases
@@ -59,7 +59,7 @@ Ideen, die noch kein Paket haben:
   hochladen, Sitzung starten, beide Links, Sync über WebSocket, Sitzung
   schließen, Grenzen. Danach durchsucht es die Container-Logs nach Token,
   Buchtitel und IP-Adressen. Am 8. Oktober 2026 einmal von Hand gelaufen,
-  44 von 44 Prüfungen bestanden. Als dauerhafter Test in der CI braucht es
+  44 von 44 Prüfungen bestanden, am 11. Oktober 2026 mit dem Regal 50 von 50. Als dauerhafter Test in der CI braucht es
   ein eigenes Paket: Skript unter `scripts/tests/`, ein Job in `ci.yml`. Es
   nutzt httpx2, websockets und Pillow aus der Umgebung des Backends. Die
   Vorlage samt Anleitung liegt in `docs/vorlagen/e2e.py`; die Log-Prüfung und
