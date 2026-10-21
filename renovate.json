@@ -1,6 +1,50 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "security:minimumReleaseAgeNpm",
+    "security:minimumReleaseAgePypi"
+  ],
+  "packageRules": [
+    {
+      "description": "Die Actions in den Workflows hält Dependabot aktuell (.github/dependabot.yml).",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action",
+        "workflow"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "uv in ci.yml und im Dockerfile in einem PR, damit beide dieselbe Version behalten.",
+      "matchDepNames": [
+        "astral-sh/uv",
+        "ghcr.io/astral-sh/uv"
+      ],
+      "groupName": "uv"
+    },
+    {
+      "description": "Python bleibt laut CLAUDE.md auf 3.12. Neue Versionen erscheinen im Dependency Dashboard, ein PR erst nach Freigabe dort.",
+      "matchDepNames": [
+        "python"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Der Runner ist laut AP-12 ubuntu-24.04. Neue Versionen erscheinen im Dependency Dashboard, ein PR erst nach Freigabe dort.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "github-runner"
+      ],
+      "dependencyDashboardApproval": true
+    }
   ]
 }
