@@ -31,6 +31,11 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-16](ap/AP-16-updates.md) | Gefahrlose Updates | erledigt (`8330164`, Nacharbeit `7a46549`); Update-Test lokal von einem selbst gebauten `v1.0.0` aus grün; auf GitHub mit dem Release `v1.1.0` bestätigt: Anmeldung am privaten Paket, Update-Test, Kette bis zum Release |
 | [AP-17](ap/AP-17-regal-server.md) | Bücherregal: Server und Protokoll | erledigt (`f4e30b6`); gegen einen echten Container mit der Vorlage `e2e.py` geprüft, 50 von 50 |
 | [AP-18](ap/AP-18-regal-ansichten.md) | Bücherregal in den Leseansichten | erledigt (`9a7959a`, Nacharbeit `568df58`); mit Kind und Vorleser in zwei echten Browsern gegen einen Container geprüft, bei 375 Pixeln. Die Nacharbeit behebt die Startseite, über die sich in `v1.1.0` die Bücherliste legte |
+| [AP-19](ap/AP-19-ws-groesse.md) | Größe von WebSocket-Nachrichten | offen |
+| [AP-20](ap/AP-20-uv-image.md) | `uv` nicht im fertigen Image | offen |
+| [AP-21](ap/AP-21-dom-hilfe.md) | Gemeinsame DOM-Hilfsfunktion | offen |
+| [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | offen |
+| [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | offen |
 
 ## Releases
 
@@ -44,42 +49,20 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 
 Ideen, die noch kein Paket haben:
 
-- **Farbprofil der Fotos:** AP-2 verwirft beim Umrechnen alle Metadaten und
-  damit auch das Farbprofil. Fotos im Display-P3-Farbraum, etwa vom iPhone,
-  wirken dadurch etwas blasser. Abhilfe: in `backend/app/images.py` vor dem
-  Verwerfen mit Pillow nach sRGB umrechnen (`ImageCms`, keine neue
-  Abhängigkeit). Braucht ein eigenes kleines Paket.
-- **Gemeinsame DOM-Hilfsfunktion:** `h()` steht mehrfach im Frontend
-  (`home.ts`, `book.ts`, `import.ts`, vermutlich auch `read.ts`), weil kein
-  Paket ein `lib/dom.ts` vorsah. Später in ein gemeinsames
-  `frontend/src/lib/dom.ts` ziehen.
-- **Größe von WebSocket-Nachrichten:** Uvicorn nimmt Nachrichten bis 16 MiB
-  an, das Protokoll kennt nur winzige. Im `Dockerfile` mit `--ws-max-size`
-  auf einen kleinen Wert begrenzen, etwa 4096 Byte.
-- **Durchlauf gegen den Container als Test:** Ein Skript spielt den ganzen
-  Ablauf gegen das gebaute Image durch: anmelden, Buch anlegen, Fotos
-  hochladen, Sitzung starten, beide Links, Sync über WebSocket, Sitzung
-  schließen, Grenzen. Danach durchsucht es die Container-Logs nach Token,
-  Buchtitel und IP-Adressen. Am 8. Oktober 2026 einmal von Hand gelaufen,
-  44 von 44 Prüfungen bestanden, am 11. Oktober 2026 mit dem Regal 50 von 50. Als dauerhafter Test in der CI braucht es
-  ein eigenes Paket: Skript unter `scripts/tests/`, ein Job in `ci.yml`. Es
-  nutzt httpx2, websockets und Pillow aus der Umgebung des Backends. Die
-  Vorlage samt Anleitung liegt in `docs/vorlagen/e2e.py`; die Log-Prüfung und
-  das Aufräumen macht sie noch nicht selbst.
+- **Farbprofil der Fotos:** nicht nötig. Die Importseite zeichnet jedes Foto
+  vor dem Hochladen in ein Canvas und schickt es als JPEG (AP-3). Der Browser
+  rechnet dabei nach sRGB um: Chromium machte aus einem Display-P3-Foto am
+  25. Oktober 2026 dieselben Farbwerte wie Pillow mit `ImageCms`. Beim Server
+  kommt also kein Bild mit fremdem Farbprofil an. Safari ist nicht geprüft.
 - **Texterkennung, was AP-13 nicht kann:** Probelauf am 9. Oktober 2026 mit 23
   Fotos. Gerade fotografierte Textseiten werden fast fehlerfrei erkannt,
   gewölbte und schräge Bereiche ergeben Zeichensalat, Spalten mischen sich
-  zeilenweise. Ideen dazu:
-  - Kopfzeilen mit dem Titel der Geschichte automatisch entfernen; sie stehen
-    auf jeder Seite.
+  zeilenweise. Kopfzeilen entfernt AP-23. Weitere Ideen:
   - Fraktur erkennen, für alte Bücher als PDF. Braucht ein zusätzliches
     Sprachmodell für Tesseract.
   - Optional ein Bildmodell über eine API. Es liest auch gewölbte Seiten,
     schickt die Fotos aber an einen fremden Dienst und braucht einen
     Schlüssel.
-- **`uv` im fertigen Image:** Das `Dockerfile` kopiert `uv` in die letzte Stufe, obwohl
-  es nur zum Bauen gebraucht wird. Das sind 54 MB im Image. Abhilfe: `uv` nur über
-  `RUN --mount=from=…` einbinden oder die Umgebung in einer eigenen Stufe bauen.
 - **Links zu beliebigen PDFs:** bewusst nicht. Der Browser darf fremde Dateien
   meist nicht lesen (CORS), und ein Abruf durch den Server würde ihn Adressen im
   Heimnetz erreichen lassen. Entschieden am 10. Oktober 2026: Der Server lädt
@@ -119,7 +102,7 @@ AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬
                        │          │          └── AP-9 ── AP-17 ── AP-18
                        │          └── AP-11 ──┬── AP-3 ──┬── AP-6
                        │                      │          └── AP-15 ── AP-14
-                       │                      └── AP-13
+                       │                      └── AP-13 ── AP-23
                        └── AP-7 ──┬── AP-10
                                   └── AP-12 ── AP-16
 ```
@@ -129,6 +112,10 @@ zusätzlich AP-12, weil es die CI ändert.
 AP-16 braucht AP-1, AP-8 und AP-12, alle erledigt.
 AP-17 braucht AP-4, AP-5 und AP-9; AP-18 braucht AP-17 und AP-6.
 AP-10 ist optional und nur für Instanzen ohne eigenen Reverse Proxy.
+AP-19 bis AP-23 hängen nur von erledigten Paketen ab. AP-19 und AP-20 ändern
+beide `Dockerfile` und `scripts/tests/test_deploy.py`, AP-21 und AP-23 beide
+`frontend/src/pages/book.ts`; wer als Zweiter fertig wird, braucht vor dem
+Merge ein Rebase. AP-22 berührt keine Datei der anderen.
 
 ## Wegweiser
 

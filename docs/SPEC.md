@@ -363,7 +363,9 @@ Regeln:
 15. Der Server schließt Verbindungen immer mit Code 1000. Ob der Client sich
     neu verbindet, entscheidet allein die Nachricht davor (Regel 8). Fährt der
     Server herunter, schließt er die Verbindungen ohne `bye`; die Clients
-    verbinden sich danach wieder.
+    verbinden sich danach wieder. Einzige Ausnahme: Ist eine Nachricht größer
+    als 4096 Byte, beendet Uvicorn die Verbindung mit Code 1009, bevor die
+    Anwendung sie sieht.
 
 Regal (AP-17): In einer laufenden Sitzung lässt sich ein weiteres Buch
 öffnen, ohne neue Links. Das Kind darf sich eines wünschen, öffnen darf es nur,
