@@ -25,12 +25,13 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 
 | Paket | Modell | Grund |
 | --- | --- | --- |
-| AP-0, AP-7, AP-10, AP-12 | günstig | feste Spezifikation, gerader Code |
+| AP-0, AP-7, AP-10, AP-12, AP-19, AP-20, AP-21 | günstig | feste Spezifikation, gerader Code |
 | AP-1 | mittel | Datenschicht mit dem `owner_id`-Filter für alle Folgepakete |
-| AP-3, AP-6, AP-11, AP-18 | mittel | Oberflächen, viele kleine Entscheidungen |
+| AP-3, AP-6, AP-11, AP-18, AP-23 | mittel | Oberflächen, viele kleine Entscheidungen |
 | AP-14, AP-15 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
+| AP-22 | mittel | Test gegen einen echten Container, Prüfung der Logs, CI |
 | AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
 | AP-16 | stark | Datenbank beim Start, Release-Pipeline; ein Fehler kostet Daten |
 | AP-17 | stark | Sync-Protokoll und Zugriff mit Sitzungstoken |
@@ -84,3 +85,9 @@ braucht vor dem Merge ein Rebase.
 AP-16 (gefahrlose Updates) und AP-17 (Bücherregal, Server) berühren
 verschiedene Dateien und können parallel laufen. AP-18 (Bücherregal in den
 Leseansichten) folgt nach AP-17.
+
+AP-19 bis AP-23 kamen nach dem Release `v1.1.1` aus der Liste
+„Zurückgestellt“ in `docs/entwicklung.md`. Sie hängen nur von erledigten
+Paketen ab. AP-19 und AP-20 ändern dieselben Dateien, ebenso AP-21 und AP-23;
+diese Paare nacheinander oder mit Rebase vor dem Merge. AP-22 läuft parallel
+zu allen.
