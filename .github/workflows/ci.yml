@@ -96,6 +96,17 @@ jobs:
           done
           docker logs smoke
           exit 1
+      # Der Durchlauf (AP-22) braucht httpx2, websockets und Pillow aus der Umgebung des Backends.
+      - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        with:
+          version: "0.13.5" # dieselbe Version wie im Dockerfile
+      - name: Abhängigkeiten des Durchlaufs
+        working-directory: backend
+        run: uv sync --frozen
+      - name: Durchlauf gegen das Image (AP-22)
+        env:
+          READ2ME_E2E_IMAGE: read2me:ci
+        run: backend/.venv/bin/python -m unittest discover -s scripts/tests -p test_e2e.py -v
 
   deploy:
     runs-on: ubuntu-24.04

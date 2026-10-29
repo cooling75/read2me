@@ -1,60 +1,79 @@
-"""Ganzer Ablauf gegen den laufenden Container: Owner, Buch, Sitzung, Leseansicht, Sync.
+"""Durchlauf (AP-22): der ganze Ablauf gegen ein gebautes Image, samt Prüfung der Logs.
 
-Vorlage für ein künftiges Testpaket (siehe docs/entwicklung.md, Zurückgestellt). Am
-8. Oktober 2026 von Hand gelaufen: 44 von 44 Prüfungen bestanden. Noch kein Teil der CI.
+Aus dem Projektverzeichnis, mit erreichbarem Docker-Daemon:
 
-Aufruf aus dem Projektverzeichnis, mit Docker:
-
-    T=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
     docker build -t read2me:e2e .
-    docker run -d --name read2me-e2e -p 127.0.0.1:18080:8000 \
-        -e OWNER_TOKEN="$T" -e BASE_URL=http://127.0.0.1:18080 -e DATA_DIR=/data \
-        -v read2me-e2e:/data read2me:e2e
-    E2E_BASE=http://127.0.0.1:18080 E2E_OWNER_TOKEN="$T" E2E_SECRETS=/tmp/e2e-secrets.json \
-        backend/.venv/bin/python -I docs/vorlagen/e2e.py
+    cd backend && uv sync && cd ..
+    READ2ME_E2E_IMAGE=read2me:e2e backend/.venv/bin/python -m unittest \\
+        discover -s scripts/tests -p test_e2e.py -v
 
-Das Skript braucht httpx2, websockets und Pillow; alle drei liegen in der Umgebung des
-Backends (`cd backend && uv sync`). In E2E_SECRETS schreibt es Owner-Token, beide
-Sitzungstoken, den Buchtitel und die gefälschte Adresse aus X-Forwarded-For.
-
-Danach von Hand prüfen, ob davon etwas im Log steht (keiner der Werte darf vorkommen,
-auch keine IP-Adresse), und aufräumen:
-
-    docker logs read2me-e2e > /tmp/e2e.log 2>&1
-    python3 -c "import json,sys; log=open('/tmp/e2e.log').read(); \
-        print({k: v in log for k, v in json.load(open('/tmp/e2e-secrets.json')).items()})"
-    docker rm -f read2me-e2e && docker volume rm read2me-e2e && docker rmi read2me:e2e
-    rm /tmp/e2e-secrets.json /tmp/e2e.log
-
-Ein dauerhafter Test sollte die Log-Prüfung (auch auf IPv4-Adressen) und das Aufräumen
-selbst übernehmen.
+Ohne READ2ME_E2E_IMAGE wird der Test übersprungen. Ist es gesetzt und fehlt httpx2, websockets
+oder Pillow, schlägt er fehl. Alle drei liegen in der Umgebung des Backends. Der Test baut kein
+Image; er startet einen Container mit eigenem Volume und entfernt beides am Ende, das Image bleibt.
 """
+
+from __future__ import annotations
 
 import asyncio
 import io
 import json
 import os
+import re
+import secrets
+import socket
+import subprocess
 import sys
 import time
+import unittest
+import uuid
+from pathlib import Path
+from typing import ClassVar
 from urllib.parse import urlparse
 
-import httpx2
-from PIL import Image
-from websockets.asyncio.client import connect
+# Die übrigen Betriebstests laufen mit python3 ohne diese Pakete.
+try:
+    import httpx2
+    from PIL import Image
+    from websockets.asyncio.client import connect
+except ImportError as error:
+    IMPORT_ERROR: ImportError | None = error
+else:
+    IMPORT_ERROR = None
 
-BASE = os.environ["E2E_BASE"]
-WS_BASE = BASE.replace("http://", "ws://")
-OWNER = os.environ["E2E_OWNER_TOKEN"]
+HERE = Path(__file__).resolve().parent
+IMAGE = os.environ.get("READ2ME_E2E_IMAGE", "")
 TITLE = "Geheimes E2E-Buch"
+FILENAME = "geheim-e2e-seite.jpg"
+TEXT = "Es war einmal"
 SPOOF_IP = "203.0.113.77"
+MIN_CHECKS = 50
+IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
-results: list[tuple[bool, str]] = []
-secrets: dict[str, str] = {"owner_token": OWNER, "title": TITLE, "spoof_ip": SPOOF_IP}
+
+class Run:
+    """Ein Durchlauf: Adresse, Owner-Token, die Prüfungen und die Werte, die nicht ins Log dürfen."""
+
+    def __init__(self, port: int, owner_token: str) -> None:
+        self.base = f"http://127.0.0.1:{port}"
+        self.ws_base = self.base.replace("http://", "ws://")
+        self.owner_token = owner_token
+        self.results: list[tuple[bool, str]] = []
+        self.secrets: dict[str, str] = {
+            "Owner-Token": owner_token,
+            "Buchtitel": TITLE,
+            "Dateiname der Fotos": FILENAME,
+            "Vorlesetext": TEXT,
+        }
+
+    def check(self, ok: bool, text: str) -> None:
+        self.results.append((ok, text))
+
+    def owner(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.owner_token}"}
 
 
-def check(ok: bool, text: str) -> None:
-    results.append((ok, text))
-    print(("  ok  " if ok else "  FEHLER ") + text, flush=True)
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
 
 
 def jpeg(
@@ -71,16 +90,8 @@ def jpeg(
     return buffer.getvalue()
 
 
-def owner() -> dict[str, str]:
-    return {"Authorization": f"Bearer {OWNER}"}
-
-
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def http_part(client: httpx2.Client) -> dict[str, str]:
-    print("HTTP")
+def http_part(run: Run, client: httpx2.Client) -> dict[str, str]:
+    check = run.check
     r = client.get("/health")
     check(r.status_code == 200 and r.json() == {"status": "ok"}, "GET /health liefert ok")
     r = client.get("/")
@@ -92,7 +103,7 @@ def http_part(client: httpx2.Client) -> dict[str, str]:
         r.status_code == 404 and "set-cookie" not in r.headers,
         "Anmeldung mit falschem Token: 404, kein Cookie",
     )
-    r = client.post("/api/login", json={"token": OWNER})
+    r = client.post("/api/login", json={"token": run.owner_token})
     cookie = r.headers.get("set-cookie", "")
     flags = cookie.lower()
     check(
@@ -106,17 +117,17 @@ def http_part(client: httpx2.Client) -> dict[str, str]:
     r = client.get("/api/books", headers={"Cookie": cookie_value})
     check(r.status_code == 200 and r.json() == [], "GET /api/books mit Cookie: 200, leer")
 
-    r = client.post("/api/books", json={"title": TITLE}, headers=owner())
+    r = client.post("/api/books", json={"title": TITLE}, headers=run.owner())
     check(r.status_code == 201, "Buch anlegen: 201")
     book = r.json()
-    other = client.post("/api/books", json={"title": "Zweites Buch"}, headers=owner()).json()
+    other = client.post("/api/books", json={"title": "Zweites Buch"}, headers=run.owner()).json()
 
     files = [
-        ("files", ("x.jpg", jpeg(2400, 1600, (200, 40, 40)), "image/jpeg")),
-        ("files", ("x.jpg", jpeg(1600, 1200, (40, 200, 40), orientation=6), "image/jpeg")),
-        ("files", ("x.jpg", jpeg(400, 300, (40, 40, 200)), "image/jpeg")),
+        ("files", (FILENAME, jpeg(2400, 1600, (200, 40, 40)), "image/jpeg")),
+        ("files", (FILENAME, jpeg(1600, 1200, (40, 200, 40), orientation=6), "image/jpeg")),
+        ("files", (FILENAME, jpeg(400, 300, (40, 40, 200)), "image/jpeg")),
     ]
-    r = client.post(f"/api/books/{book['id']}/pages", files=files, headers=owner())
+    r = client.post(f"/api/books/{book['id']}/pages", files=files, headers=run.owner())
     pages = r.json().get("pages", []) if r.status_code == 201 else []
     check(r.status_code == 201 and len(pages) == 3, "Drei Fotos hochladen: 201, drei Seiten")
     if len(pages) == 3:
@@ -124,45 +135,45 @@ def http_part(client: httpx2.Client) -> dict[str, str]:
             (pages[1]["width"], pages[1]["height"]) == (1200, 1600),
             "EXIF-Drehung: zweite Seite steht hochkant (1200x1600)",
         )
-    client.post(f"/api/books/{other['id']}/pages", files=files[:1], headers=owner())
+    client.post(f"/api/books/{other['id']}/pages", files=files[:1], headers=run.owner())
 
-    r = client.get(f"/media/books/{book['id']}/0_1080.webp", headers=owner())
+    r = client.get(f"/media/books/{book['id']}/0_1080.webp", headers=run.owner())
     size = Image.open(io.BytesIO(r.content)).size if r.status_code == 200 else None
     check(r.status_code == 200 and size == (1080, 720), "Bild 0 in 1080: 200, 1080x720")
-    r = client.get(f"/media/books/{book['id']}/2_1920.webp", headers=owner())
+    r = client.get(f"/media/books/{book['id']}/2_1920.webp", headers=run.owner())
     size = Image.open(io.BytesIO(r.content)).size if r.status_code == 200 else None
     check(size == (400, 300), "Schmales Bild wird nicht hochskaliert (400x300 in 1920)")
 
     r = client.patch(
         f"/api/pages/{pages[0]['id']}",
-        json={"text": "Es war einmal", "question": "Wer?"},
-        headers=owner(),
+        json={"text": TEXT, "question": "Wer?"},
+        headers=run.owner(),
     )
     check(
-        r.status_code == 200 and r.json()["text"] == "Es war einmal",
+        r.status_code == 200 and r.json()["text"] == TEXT,
         "Vorlesetext und Frage speichern",
     )
     order = [pages[1]["id"], pages[0]["id"], pages[2]["id"]]
-    r = client.patch(f"/api/books/{book['id']}/pages", json={"order": order}, headers=owner())
+    r = client.patch(f"/api/books/{book['id']}/pages", json={"order": order}, headers=run.owner())
     check(
         r.status_code == 200 and [p["id"] for p in r.json()["pages"]] == order,
         "Umsortieren: erste beiden Seiten getauscht",
     )
-    r = client.get(f"/media/books/{book['id']}/0_1080.webp", headers=owner())
+    r = client.get(f"/media/books/{book['id']}/0_1080.webp", headers=run.owner())
     check(
         Image.open(io.BytesIO(r.content)).size == (1080, 1440),
         "Nach dem Umsortieren ist Bild 0 das hochkante",
     )
 
-    r = client.post("/api/sessions", json={"book_id": book["id"]}, headers=owner())
+    r = client.post("/api/sessions", json={"book_id": book["id"]}, headers=run.owner())
     session = r.json() if r.status_code == 201 else {}
     check(
-        r.status_code == 201 and session["reader_url"].startswith(f"{BASE}/invite/"),
+        r.status_code == 201 and session["reader_url"].startswith(f"{run.base}/invite/"),
         "Sitzung starten: 201, Links mit BASE_URL",
     )
     reader = urlparse(session["reader_url"]).path.rsplit("/", 1)[1]
     listener = urlparse(session["invite_url"]).path.rsplit("/", 1)[1]
-    secrets.update(reader_token=reader, listener_token=listener)
+    run.secrets.update({"Sitzungstoken des Vorlesers": reader, "Sitzungstoken des Kindes": listener})
 
     r = client.get(f"/invite/{listener}")
     check(r.status_code == 200 and '<div id="app">' in r.text, "GET /invite/{token}: Leseansicht")
@@ -179,7 +190,7 @@ def http_part(client: httpx2.Client) -> dict[str, str]:
         "GET /api/invite liefert reader und listener",
     )
     check(
-        client.get("/api/invite", headers=owner()).status_code == 404,
+        client.get("/api/invite", headers=run.owner()).status_code == 404,
         "GET /api/invite mit Owner-Token: 404",
     )
 
@@ -234,9 +245,9 @@ async def drain_state(ws, page: int, peers: int, timeout: float = 2.0) -> dict |
     return None
 
 
-async def sync_part(ids: dict[str, str], client: httpx2.Client) -> None:
-    print("Sync")
-    url = f"{WS_BASE}/ws/{ids['session']}"
+async def sync_part(run: Run, ids: dict[str, str], client: httpx2.Client) -> None:
+    check = run.check
+    url = f"{run.ws_base}/ws/{ids['session']}"
     async with connect(url) as reader, connect(url) as listener:
         await reader.send(json.dumps({"type": "join", "token": ids["reader"]}))
         state = await recv(reader)
@@ -340,7 +351,7 @@ async def sync_part(ids: dict[str, str], client: httpx2.Client) -> None:
                 invite.get("book_id") == ids["other"], "Nach dem Wechsel nennt /api/invite das Buch"
             )
 
-            r = client.post(f"/api/sessions/{ids['session']}/close", headers=owner())
+            r = client.post(f"/api/sessions/{ids['session']}/close", headers=run.owner())
             check(r.status_code == 204, "Sitzung schließen: 204")
             bye_a, bye_b = await recv(reader), await recv(again)
             check(
@@ -369,8 +380,8 @@ async def sync_part(ids: dict[str, str], client: httpx2.Client) -> None:
         )
 
 
-def limits_part(client: httpx2.Client, ids: dict[str, str]) -> None:
-    print("Grenzen")
+def limits_part(run: Run, client: httpx2.Client, ids: dict[str, str]) -> None:
+    check = run.check
     # Der Server antwortet mitten im Body und schließt; je nach Timing sieht der Client
     # die 413 oder nur den Abbruch. Das Log zeigt danach, ob die Grenze gegriffen hat.
     try:
@@ -385,25 +396,156 @@ def limits_part(client: httpx2.Client, ids: dict[str, str]) -> None:
     statuses = [client.post("/api/login", json={"token": "falsch"}).status_code for _ in range(12)]
     after = statuses.index(429) + 1 if 429 in statuses else "-"
     check(429 in statuses, f"Anmeldeversuche über der Grenze: 429 (nach {after} weiteren)")
-    r = client.delete(f"/api/books/{ids['other']}", headers=owner())
+    r = client.delete(f"/api/books/{ids['other']}", headers=run.owner())
     check(
         r.status_code == 204
-        and client.get(f"/api/books/{ids['other']}", headers=owner()).status_code == 404,
+        and client.get(f"/api/books/{ids['other']}", headers=run.owner()).status_code == 404,
         "Zweites Buch löschen: 204, danach 404",
     )
 
 
-def main() -> None:
-    # Ein mitgeschickter X-Forwarded-For darf nicht ins Log gelangen.
-    with httpx2.Client(base_url=BASE, headers={"X-Forwarded-For": SPOOF_IP}, timeout=30) as client:
-        ids = http_part(client)
-        asyncio.run(sync_part(ids, client))
-        limits_part(client, ids)
-    with open(os.environ["E2E_SECRETS"], "w") as handle:
-        json.dump(secrets, handle)
-    failed = [text for ok, text in results if not ok]
-    print(f"\n{len(results) - len(failed)} von {len(results)} Prüfungen bestanden")
-    sys.exit(1 if failed else 0)
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
-main()
+def docker(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["docker", *args], env=env, capture_output=True, text=True)
+
+
+@unittest.skipUnless(IMAGE, "nur mit READ2ME_E2E_IMAGE, dem Namen eines gebauten Images")
+class E2ETests(unittest.TestCase):
+    """Ablauf in setUpClass, die Tests werten nur aus. So hängt nichts an ihrer Reihenfolge."""
+
+    run_data: ClassVar[Run]
+    logs: ClassVar[str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if IMPORT_ERROR is not None:
+            raise AssertionError(
+                f"READ2ME_E2E_IMAGE ist gesetzt, aber {IMPORT_ERROR.name} fehlt. "
+                "Der Test braucht die Umgebung des Backends (`cd backend && uv sync`)."
+            )
+        suffix = uuid.uuid4().hex[:8]
+        name = f"read2me-e2e-{suffix}"
+        volume = f"read2me-e2e-{suffix}"
+        port = free_port()
+        owner_token = secrets.token_urlsafe(32)
+        cls.run_data = Run(port, owner_token)
+
+        # Zuerst eintragen, damit auch ein halb gestarteter Lauf aufgeräumt wird. Die Reihenfolge
+        # kehrt sich um: erst der Container, dann das Volume. Das Image bleibt.
+        cls.addClassCleanup(docker, "volume", "rm", "-f", volume)
+        cls.addClassCleanup(docker, "rm", "-f", name)
+
+        started = docker(
+            "run", "-d",
+            "--name", name,
+            "-p", f"127.0.0.1:{port}:8000",
+            "-v", f"{volume}:/data",
+            "-e", "OWNER_TOKEN",
+            "-e", f"BASE_URL={cls.run_data.base}",
+            "-e", "DATA_DIR=/data",
+            IMAGE,
+            env={**os.environ, "OWNER_TOKEN": owner_token},
+        )  # fmt: skip
+        if started.returncode != 0:
+            raise AssertionError(f"docker run schlug fehl:\n{started.stderr}")
+
+        try:
+            cls.wait_for_health(name)
+            cls.play(cls.run_data)
+        finally:
+            cls.logs = cls.read_logs(name)
+
+    @classmethod
+    def wait_for_health(cls, name: str) -> None:
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                if httpx2.get(f"{cls.run_data.base}/health", timeout=2).status_code == 200:
+                    return
+            except httpx2.TransportError:
+                pass
+            if time.monotonic() > deadline:
+                raise AssertionError(f"/health antwortet nicht mit ok.\n{cls.read_logs(name)}")
+            time.sleep(1)
+
+    @classmethod
+    def play(cls, run: Run) -> None:
+        """Bricht der Ablauf ab, steht das als Prüfung fest; die Zahl der Prüfungen fällt dann."""
+        try:
+            # Ein mitgeschickter X-Forwarded-For darf nicht ins Log gelangen.
+            with httpx2.Client(
+                base_url=run.base, headers={"X-Forwarded-For": SPOOF_IP}, timeout=30
+            ) as client:
+                ids = http_part(run, client)
+                asyncio.run(sync_part(run, ids, client))
+                limits_part(run, client, ids)
+        except Exception as error:
+            run.check(False, f"Ablauf vorzeitig abgebrochen: {type(error).__name__}: {error}")
+
+    @classmethod
+    def read_logs(cls, name: str) -> str:
+        logs = docker("logs", name)
+        return logs.stdout + logs.stderr
+
+    def test_alle_pruefungen_bestehen(self) -> None:
+        results = self.run_data.results
+        for ok, text in results:
+            with self.subTest(text):
+                self.assertTrue(ok, text)
+        self.assertGreaterEqual(len(results), MIN_CHECKS, "Der Ablauf hat Prüfungen ausgelassen")
+
+    def test_logs_ohne_geheimnisse(self) -> None:
+        self.assertTrue(self.logs.strip(), "Die Logs sind leer; docker logs lieferte nichts")
+        # Die Meldung nennt nur, welcher Wert gefunden wurde, nie den Wert selbst.
+        for what, value in self.run_data.secrets.items():
+            with self.subTest(what):
+                if value not in self.logs:
+                    continue
+                self.fail(f"{what} steht im Log")
+        with self.subTest("IPv4-Adresse"):
+            if IPV4.search(self.logs):
+                self.fail("Eine IPv4-Adresse steht im Log")
+        for what in ("Sitzungstoken des Vorlesers", "Sitzungstoken des Kindes"):
+            with self.subTest(f"{what} wurde erzeugt"):
+                self.assertIn(what, self.run_data.secrets)
+
+
+class E2EGateTests(unittest.TestCase):
+    """Wann der Test läuft: übersprungen ohne Image, rot mit Image, aber ohne httpx2."""
+
+    def run_e2e(self, without_httpx2: bool, **env: str) -> subprocess.CompletedProcess[str]:
+        environ = {k: v for k, v in os.environ.items() if k != "READ2ME_E2E_IMAGE"}
+        environ.update(env)
+        # `sys.modules["httpx2"] = None` lässt den Import scheitern, auch wo das Paket liegt.
+        hide = "import sys; sys.modules['httpx2'] = None; " if without_httpx2 else ""
+        code = f"{hide}import unittest; unittest.main(module='test_e2e', argv=['e2e', '-v', 'E2ETests'])"
+        return subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=HERE,
+            env=environ,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    def test_skipped_without_image_also_without_httpx2(self) -> None:
+        for without_httpx2 in (False, True):
+            with self.subTest(without_httpx2=without_httpx2):
+                result = self.run_e2e(without_httpx2)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertRegex(result.stderr, r"OK \(skipped=2\)")
+
+    def test_fails_with_image_but_without_httpx2(self) -> None:
+        result = self.run_e2e(True, READ2ME_E2E_IMAGE="read2me-e2e:egal")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("httpx2 fehlt", result.stderr)
+        self.assertNotIn("skipped", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
