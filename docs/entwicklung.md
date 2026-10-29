@@ -34,7 +34,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-19](ap/AP-19-ws-groesse.md) | Größe von WebSocket-Nachrichten | erledigt (`3a99965`); im Container geprüft: 4096 Byte erreichen die Anwendung, 4097 Byte enden mit 1009 |
 | [AP-20](ap/AP-20-uv-image.md) | `uv` nicht im fertigen Image | offen |
 | [AP-21](ap/AP-21-dom-hilfe.md) | Gemeinsame DOM-Hilfsfunktion | erledigt (`4ed0ce3`) |
-| [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | erledigt (`e0b1290`); lokal gegen ein Image mit AP-19 und AP-21 grün, Logs ohne Geheimnisse, Container und Volume danach entfernt; der Lauf in der CI ist noch nicht auf GitHub bestätigt |
+| [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | erledigt (`e0b1290`); lokal gegen ein Image mit AP-19 und AP-21 grün, Logs ohne Geheimnisse, Container und Volume danach entfernt; auf GitHub im Job `docker` bestätigt (`97c60b1`) |
 | [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | offen |
 
 ## Releases
