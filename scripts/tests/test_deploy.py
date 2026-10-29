@@ -50,6 +50,42 @@ HEALTH_CHECK = (
     "print(urllib.request.urlopen('http://127.0.0.1:8000/health').read().decode())"
 )
 
+# Öffnet im Container zwei Verbindungen (AP-19): ein join mit 4096 Byte, dann eins mit 4097.
+# Ausgegeben wird je Größe, was der Server geantwortet hat und mit welchem Code er schloss.
+WS_LIMIT_CHECK = """
+import asyncio
+import json
+
+import websockets
+
+URL = "ws://127.0.0.1:8000/ws/unbekannt"
+
+
+def join_of(size):
+    head = '{"type": "join", "token": "'
+    tail = '"}'
+    return head + "x" * (size - len(head) - len(tail)) + tail
+
+
+async def probe(size):
+    messages = []
+    async with websockets.connect(URL) as ws:
+        try:
+            await ws.send(join_of(size))
+            while True:
+                messages.append(json.loads(await ws.recv()))
+        except websockets.ConnectionClosed as closed:
+            return {"messages": messages, "close": closed.rcvd.code if closed.rcvd else None}
+
+
+async def main():
+    async with asyncio.timeout(10):
+        return {size: await probe(size) for size in (4096, 4097)}
+
+
+print(json.dumps(asyncio.run(main())))
+"""
+
 # Ersatz für docker: protokolliert "compose <befehl>" und führt exec/run mit dem
 # Python-Code aus dem letzten Argument lokal aus. Mit PY und DATA_DIR gesteuert.
 SHIM_DOCKER = """#!/bin/sh
@@ -126,6 +162,7 @@ class StaticFileTests(unittest.TestCase):
             "--proxy-headers",
             '--forwarded-allow-ips "$FORWARDED_ALLOW_IPS"',
             "--ws-ping-interval 20",
+            "--ws-max-size 4096",
             "--no-access-log",
         ):
             self.assertIn(part, cmd[2])
@@ -452,9 +489,20 @@ class DockerRuntimeTests(unittest.TestCase):
             "--proxy-headers",
             "--forwarded-allow-ips",
             "--ws-ping-interval 20",
+            "--ws-max-size 4096",
             "--no-access-log",
         ):
             self.assertIn(flag, cmdline)
+
+    def test_ws_message_limit_is_4096_bytes(self) -> None:
+        result = json.loads(
+            self.compose("exec", "-T", "read2me", "python", "-c", WS_LIMIT_CHECK).stdout
+        )
+        self.assertEqual(
+            result["4096"],
+            {"messages": [{"type": "error", "code": "invalid_token"}], "close": 1000},
+        )
+        self.assertEqual(result["4097"], {"messages": [], "close": 1009})
 
     def test_no_access_log_lines_after_a_request(self) -> None:
         logs = self.compose("logs", "--no-color", "read2me").stdout
