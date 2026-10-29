@@ -29,12 +29,12 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-14](ap/AP-14-import-link.md) | Import über einen Link | erledigt (`e23dfa5`); am 11. Oktober 2026 wieder entfernt, weil die drei Bibliotheken kein geeignetes Material für Kinder haben |
 | [AP-15](ap/AP-15-import-pdf.md) | Import aus einem PDF | erledigt (`382f5ae`, Nacharbeit `18a1c8c`); im Chromium geprüft mit einem Bibliotheks-PDF (JPEG 2000, JBIG2, Textebene) |
 | [AP-16](ap/AP-16-updates.md) | Gefahrlose Updates | erledigt (`8330164`, Nacharbeit `7a46549`); Update-Test lokal von einem selbst gebauten `v1.0.0` aus grün; auf GitHub mit dem Release `v1.1.0` bestätigt: Anmeldung am privaten Paket, Update-Test, Kette bis zum Release |
-| [AP-17](ap/AP-17-regal-server.md) | Bücherregal: Server und Protokoll | erledigt (`f4e30b6`); gegen einen echten Container mit der Vorlage `e2e.py` geprüft, 50 von 50 |
+| [AP-17](ap/AP-17-regal-server.md) | Bücherregal: Server und Protokoll | erledigt (`f4e30b6`); gegen einen echten Container mit der Vorlage `e2e.py` geprüft, 50 von 50. Die Vorlage ist seit AP-22 der Test `scripts/tests/test_e2e.py` |
 | [AP-18](ap/AP-18-regal-ansichten.md) | Bücherregal in den Leseansichten | erledigt (`9a7959a`, Nacharbeit `568df58`); mit Kind und Vorleser in zwei echten Browsern gegen einen Container geprüft, bei 375 Pixeln. Die Nacharbeit behebt die Startseite, über die sich in `v1.1.0` die Bücherliste legte |
-| [AP-19](ap/AP-19-ws-groesse.md) | Größe von WebSocket-Nachrichten | offen |
+| [AP-19](ap/AP-19-ws-groesse.md) | Größe von WebSocket-Nachrichten | erledigt (`3a99965`); im Container geprüft: 4096 Byte erreichen die Anwendung, 4097 Byte enden mit 1009 |
 | [AP-20](ap/AP-20-uv-image.md) | `uv` nicht im fertigen Image | offen |
-| [AP-21](ap/AP-21-dom-hilfe.md) | Gemeinsame DOM-Hilfsfunktion | offen |
-| [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | offen |
+| [AP-21](ap/AP-21-dom-hilfe.md) | Gemeinsame DOM-Hilfsfunktion | erledigt (`4ed0ce3`) |
+| [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | erledigt (`e0b1290`); lokal gegen ein Image mit AP-19 und AP-21 grün, Logs ohne Geheimnisse, Container und Volume danach entfernt; der Lauf in der CI ist noch nicht auf GitHub bestätigt |
 | [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | offen |
 
 ## Releases
