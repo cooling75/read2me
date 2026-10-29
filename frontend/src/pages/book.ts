@@ -1,19 +1,7 @@
 import "../styles/home.css";
 import { ApiError, getBook, recognizePage, updatePage } from "../lib/api";
 import type { BookWithPages, Page } from "../lib/api";
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
-}
+import { h } from "../lib/dom";
 
 /** Die Buch-ID aus `#/books/{book_id}`, sonst `null`. */
 export function bookIdFromHash(hash: string): string | null {

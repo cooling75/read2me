@@ -13,6 +13,7 @@ import {
   unedited,
 } from "../lib/crop";
 import type { Edit, Handle, Size, Thumbnail } from "../lib/crop";
+import { h } from "../lib/dom";
 import { MAX_PDF_BYTES, PdfError, openPdf } from "../lib/pdf";
 import type { PdfDocument } from "../lib/pdf";
 
@@ -41,19 +42,6 @@ const CORNERS: Record<Exclude<Handle, "move">, string> = {
   sw: "Ecke unten links",
   se: "Ecke unten rechts",
 };
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
-}
 
 interface Item {
   file: File;

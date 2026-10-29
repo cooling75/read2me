@@ -1,5 +1,6 @@
 import "../styles/read.css";
 import type { Book, BookWithPages, Page } from "../lib/api";
+import { h } from "../lib/dom";
 import { fetchImage, pickWidth, preloadBook, revokeAll } from "../lib/preload";
 import { connectSync } from "../lib/ws";
 import type { ServerMessage, Sync } from "../lib/ws";
@@ -22,19 +23,6 @@ const END_MESSAGES: Record<string, string> = {
 
 const SPOT_MS = 1700;
 const HEART_MS = 1500;
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
-}
 
 /** Der Token aus `/invite/{token}`, sonst `null`. */
 export function tokenFromPath(pathname: string): string | null {

@@ -9,21 +9,9 @@ import {
   logout,
 } from "../lib/api";
 import type { Book, CreatedSession } from "../lib/api";
+import { h } from "../lib/dom";
 
 const SESSION_KEY = "read2me.session";
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
-}
 
 function readStoredSession(): CreatedSession | null {
   try {
