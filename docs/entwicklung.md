@@ -32,10 +32,10 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-17](ap/AP-17-regal-server.md) | Bücherregal: Server und Protokoll | erledigt (`f4e30b6`); gegen einen echten Container mit der Vorlage `e2e.py` geprüft, 50 von 50. Die Vorlage ist seit AP-22 der Test `scripts/tests/test_e2e.py` |
 | [AP-18](ap/AP-18-regal-ansichten.md) | Bücherregal in den Leseansichten | erledigt (`9a7959a`, Nacharbeit `568df58`); mit Kind und Vorleser in zwei echten Browsern gegen einen Container geprüft, bei 375 Pixeln. Die Nacharbeit behebt die Startseite, über die sich in `v1.1.0` die Bücherliste legte |
 | [AP-19](ap/AP-19-ws-groesse.md) | Größe von WebSocket-Nachrichten | erledigt (`3a99965`); im Container geprüft: 4096 Byte erreichen die Anwendung, 4097 Byte enden mit 1009 |
-| [AP-20](ap/AP-20-uv-image.md) | `uv` nicht im fertigen Image | offen |
+| [AP-20](ap/AP-20-uv-image.md) | `uv` nicht im fertigen Image | erledigt (`90c37e0`); Image 558 statt 634 MB, verglichen mit einem lokal gebauten `v1.1.1`; Update-Test lokal von diesem `v1.1.1` aus grün; der Lauf gegen `:latest` in der CI steht noch aus |
 | [AP-21](ap/AP-21-dom-hilfe.md) | Gemeinsame DOM-Hilfsfunktion | erledigt (`4ed0ce3`) |
 | [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | erledigt (`e0b1290`); lokal gegen ein Image mit AP-19 und AP-21 grün, Logs ohne Geheimnisse, Container und Volume danach entfernt; auf GitHub im Job `docker` bestätigt (`97c60b1`) |
-| [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | offen |
+| [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | erledigt (`4aaaa80`); in Chromium gegen einen Container bei 375 Pixeln geprüft: Kopfzeile in drei Schreibweisen gefunden, eine Seite mit getipptem Text übersprungen, Mitmach-Frage blieb |
 | [AP-24](ap/AP-24-pdf-titel.md) | Titel aus dem PDF vorschlagen | offen |
 | [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | offen |
 
@@ -89,6 +89,7 @@ In der Sitzung:
 ```
 Lies docs/SPEC.md und docs/ap/AP-16-updates.md und arbeite AP-16 ab.
 Halte dich an CLAUDE.md. Bei Unklarheit: abbrechen und fragen.
+Ist die Prüfliste aus CLAUDE.md durch, committe auf dem Branch des Pakets.
 ```
 
 Während die Sitzung läuft, den Branch nicht wechseln, sonst landet der Commit

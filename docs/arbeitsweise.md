@@ -16,10 +16,15 @@ Dann in der Sitzung:
 ```
 Lies docs/SPEC.md und docs/ap/AP-2-import-backend.md und arbeite AP-2 ab.
 Halte dich an CLAUDE.md. Bei Unklarheit: abbrechen und fragen.
+Ist die Prüfliste aus CLAUDE.md durch, committe auf dem Branch des Pakets.
 ```
 
 `CLAUDE.md` wird automatisch mitgelesen, muss also nicht erwähnt werden — der
 Hinweis kostet aber nichts und hilft schwächeren Modellen.
+
+Die letzte Zeile braucht es: Claude Code committet nur, wenn man es darum
+bittet. Ohne sie endete die Sitzung von AP-20 mit fertigem, aber nicht
+committetem Code.
 
 ## Modellwahl je Paket
 
