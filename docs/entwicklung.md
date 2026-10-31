@@ -36,6 +36,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-21](ap/AP-21-dom-hilfe.md) | Gemeinsame DOM-Hilfsfunktion | erledigt (`4ed0ce3`) |
 | [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | erledigt (`e0b1290`); lokal gegen ein Image mit AP-19 und AP-21 grün, Logs ohne Geheimnisse, Container und Volume danach entfernt; auf GitHub im Job `docker` bestätigt (`97c60b1`) |
 | [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | offen |
+| [AP-24](ap/AP-24-pdf-titel.md) | Titel aus dem PDF vorschlagen | offen |
 | [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | offen |
 
 ## Releases
@@ -102,7 +103,8 @@ nachtragen.
 AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬── AP-8
                        │          │          └── AP-9 ── AP-17 ── AP-18
                        │          └── AP-11 ──┬── AP-3 ──┬── AP-6
-                       │                      │          └── AP-15 ── AP-14
+                       │                      │          └── AP-15 ──┬── AP-14
+                       │                      │                      └── AP-24
                        │                      └── AP-13 ── AP-23 ── AP-25
                        └── AP-7 ──┬── AP-10
                                   └── AP-12 ── AP-16
@@ -119,6 +121,8 @@ beide `Dockerfile` und `scripts/tests/test_deploy.py`, AP-21 und AP-23 beide
 Merge ein Rebase. AP-22 berührt keine Datei der anderen.
 AP-25 ändert `frontend/src/pages/book.ts` nach AP-23 und startet erst nach dessen
 Merge.
+AP-24 kann sofort starten; es teilt mit AP-23 nur `README.md`, in einem
+anderen Absatz.
 
 ## Wegweiser
 

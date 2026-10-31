@@ -28,7 +28,7 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 | AP-0, AP-7, AP-10, AP-12, AP-19, AP-20, AP-21, AP-25 | günstig | feste Spezifikation, gerader Code |
 | AP-1 | mittel | Datenschicht mit dem `owner_id`-Filter für alle Folgepakete |
 | AP-3, AP-6, AP-11, AP-18, AP-23 | mittel | Oberflächen, viele kleine Entscheidungen |
-| AP-14, AP-15 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
+| AP-14, AP-15, AP-24 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
 | AP-22 | mittel | Test gegen einen echten Container, Prüfung der Logs, CI |
@@ -91,3 +91,7 @@ AP-19 bis AP-23 kamen nach dem Release `v1.1.1` aus der Liste
 Paketen ab. AP-19 und AP-20 ändern dieselben Dateien, ebenso AP-21 und AP-23;
 diese Paare nacheinander oder mit Rebase vor dem Merge. AP-22 läuft parallel
 zu allen.
+
+AP-24 (Titel aus dem PDF) und AP-25 (Mitmach-Frage nur bei Bedarf) kamen
+am 31. Oktober 2026 dazu. AP-24 läuft parallel zu den übrigen; AP-25 ändert
+`frontend/src/pages/book.ts` und folgt nach AP-23.

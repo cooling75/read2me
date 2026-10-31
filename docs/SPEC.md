@@ -267,6 +267,28 @@ unverändert; einen eigenen Endpunkt gibt es nicht.
   Hochladen wird er über `PATCH /api/pages/{page_id}` gespeichert, `question`
   ist dabei `null`. Schlägt das fehl, bleibt das Buch bestehen, und die Seite
   meldet, dass Texte fehlen.
+- Titelvorschlag (AP-24): Nach dem Öffnen schlägt die Seite einen Titel vor.
+  Es gilt die erste der drei Quellen, die einen brauchbaren Titel liefert:
+  1. Die größte Schrift auf Seite 1 des PDFs, unabhängig vom gewählten
+     Bereich. Die Größe eines Textstücks aus `getTextContent()` ist
+     `Math.hypot(transform[2], transform[3])`. Alle nicht leeren Textstücke mit
+     mindestens 90 % der größten Größe ergeben, in ihrer Reihenfolge und mit
+     Leerzeichen verbunden, den Titel.
+  2. Der Titel aus `getMetadata()`: `info.Title`, sonst `dc:title` aus den
+     XMP-Metadaten. Unbrauchbar ist er außerdem, wenn er auf eine Dateiendung
+     endet (`.pdf`, `.doc`, `.docx`, `.odt`, `.rtf`, `.txt`, `.pages`,
+     `.indd`, `.ppt`, `.pptx`), mit `Microsoft ` beginnt oder, ohne Rücksicht
+     auf Groß- und Kleinschreibung, `untitled`, `unbenannt` oder `ohne titel`
+     lautet.
+  3. Der Dateiname ohne die Endung `.pdf`. Unterstriche werden zu
+     Leerzeichen; enthält der Name dann kein Leerzeichen, auch Bindestriche.
+
+  Für alle drei: Leerraum wird zu einem Leerzeichen, Anfang und Ende werden
+  gekürzt. Brauchbar ist ein Titel mit mindestens zwei Buchstaben (`\p{L}`)
+  und höchstens 80 Zeichen. Der Vorschlag kommt nur in ein Titelfeld, das leer
+  ist oder noch den vorigen Vorschlag unverändert enthält; Getipptes
+  überschreibt er nie. Darunter steht „Vorschlag aus dem PDF, bitte prüfen.“,
+  bis jemand das Feld ändert.
 
 ## Lange Werke
 
@@ -281,7 +303,7 @@ Seite 1. Gezählt wird ab 1 in der Reihenfolge des Werks.
 | Adresse | Seite | Paket |
 | --- | --- | --- |
 | `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen | AP-11 |
-| `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15 |
+| `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15, AP-24 |
 | `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung | AP-11, AP-13, AP-23, AP-25 |
 | `/invite/{token}` | Leseansicht mit Regal | AP-6, AP-18 |
 
