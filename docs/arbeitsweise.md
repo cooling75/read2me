@@ -25,7 +25,7 @@ Hinweis kostet aber nichts und hilft schwächeren Modellen.
 
 | Paket | Modell | Grund |
 | --- | --- | --- |
-| AP-0, AP-7, AP-10, AP-12, AP-19, AP-20, AP-21 | günstig | feste Spezifikation, gerader Code |
+| AP-0, AP-7, AP-10, AP-12, AP-19, AP-20, AP-21, AP-25 | günstig | feste Spezifikation, gerader Code |
 | AP-1 | mittel | Datenschicht mit dem `owner_id`-Filter für alle Folgepakete |
 | AP-3, AP-6, AP-11, AP-18, AP-23 | mittel | Oberflächen, viele kleine Entscheidungen |
 | AP-14, AP-15 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |

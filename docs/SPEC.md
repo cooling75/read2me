@@ -282,7 +282,7 @@ Seite 1. Gezählt wird ab 1 in der Reihenfolge des Werks.
 | --- | --- | --- |
 | `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen | AP-11 |
 | `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15 |
-| `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung | AP-11, AP-13 |
+| `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung | AP-11, AP-13, AP-23, AP-25 |
 | `/invite/{token}` | Leseansicht mit Regal | AP-6, AP-18 |
 
 Die Seiten des Owners verwenden Hash-Adressen. Der Teil nach `#` erreicht den
