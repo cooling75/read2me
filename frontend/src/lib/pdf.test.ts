@@ -3,6 +3,7 @@ import {
   MAX_PDF_BYTES,
   PdfError,
   RENDER_WIDTH,
+  cleanTitle,
   decoderSource,
   dropPageNumbers,
   extractText,
@@ -11,6 +12,9 @@ import {
   joinPair,
   mergeSplitParagraphs,
   openPdf,
+  titleFromFilename,
+  titleFromMetadata,
+  titleFromPieces,
   toLines,
   toParagraphs,
 } from "./pdf";
@@ -225,6 +229,10 @@ const pdfjs = vi.hoisted(() => {
     cleanups: 0,
     rendered: [] as { width: number; height: number }[],
     order: [] as string[],
+    /** Was `getMetadata` liefert; `Error` lässt es scheitern. */
+    metadata: { info: {}, metadata: null } as unknown,
+    /** Lässt `getTextContent` scheitern. */
+    failText: null as Error | null,
   };
   return state;
 });
@@ -248,6 +256,12 @@ vi.mock("pdfjs-dist", () => {
             ? Promise.reject(pdfjs.failWith)
             : Promise.resolve({
                 numPages: pdfjs.pages.length,
+                getMetadata: async () => {
+                  if (pdfjs.metadata instanceof Error) {
+                    throw pdfjs.metadata;
+                  }
+                  return pdfjs.metadata;
+                },
                 getPage: async (number: number) => {
                   const spec = pdfjs.pages[number - 1];
                   return {
@@ -260,9 +274,14 @@ vi.mock("pdfjs-dist", () => {
                       pdfjs.rendered.push(viewport);
                       return { promise: Promise.resolve() };
                     },
-                    getTextContent: async () => ({
-                      items: [{ type: "beginMarkedContent" }, ...spec.text],
-                    }),
+                    getTextContent: async () => {
+                      if (pdfjs.failText !== null) {
+                        throw pdfjs.failText;
+                      }
+                      return {
+                        items: [{ type: "beginMarkedContent" }, ...spec.text],
+                      };
+                    },
                     cleanup: () => {
                       pdfjs.order.push(`cleanup ${number}`);
                       pdfjs.cleanups += 1;
@@ -282,8 +301,8 @@ vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "/assets/pd
 vi.mock("pdfjs-dist/wasm/openjpeg.wasm?url", () => ({ default: "/assets/openjpeg.test.wasm" }));
 vi.mock("pdfjs-dist/wasm/jbig2.wasm?url", () => ({ default: "/assets/jbig2.test.wasm" }));
 
-function pdfFile(size = 10): File {
-  return new File([new Uint8Array(size)], "scan.pdf", { type: "application/pdf" });
+function pdfFile(size = 10, name = "scan.pdf"): File {
+  return new File([new Uint8Array(size)], name, { type: "application/pdf" });
 }
 
 beforeEach(() => {
@@ -295,6 +314,8 @@ beforeEach(() => {
   pdfjs.cleanups = 0;
   pdfjs.rendered = [];
   pdfjs.order = [];
+  pdfjs.metadata = { info: {}, metadata: null };
+  pdfjs.failText = null;
 });
 
 afterEach(() => {
@@ -444,6 +465,265 @@ describe("Text einer Seite", () => {
     await pdf.text(1);
 
     expect(pdfjs.cleanups).toBe(1);
+  });
+});
+
+/** Ein Textstück mit Schriftgröße `size` (die Matrix trägt sie in `c` und `d`). */
+function sized(str: string, size: number): TextPiece {
+  return { str, transform: [size, 0, 0, size, 0, 700], hasEOL: true };
+}
+
+describe("Titel aus Seite 1", () => {
+  test("die größte Schrift ergibt den Titel, ein kleineres erstes Stück wie „NEU“ gehört nicht dazu", () => {
+    expect(titleFromPieces([sized("NEU", 12), sized("Der Gruselpusel", 40), sized("Text", 14)])).toBe(
+      "Der Gruselpusel",
+    );
+  });
+
+  test("ein Titel über zwei Zeilen: alle Stücke ab 90 % der größten Größe, mit Leerzeichen verbunden", () => {
+    const pieces = [
+      sized("Mein erstes Naturbuch:", 40),
+      sized("Der Igel", 37),
+      sized("Eine Geschichte", 35.9),
+    ];
+
+    expect(titleFromPieces(pieces)).toBe("Mein erstes Naturbuch: Der Igel");
+  });
+
+  test("die Größe ist die Länge der Spalte (c, d) der Matrix, auch bei gedrehtem Text", () => {
+    const rotated: TextPiece = { str: "Gedreht", transform: [0, 40, -40, 0, 0, 0], hasEOL: true };
+
+    expect(titleFromPieces([sized("klein", 12), rotated])).toBe("Gedreht");
+  });
+
+  test("leere Stücke zählen weder für die Größe noch für den Titel", () => {
+    expect(titleFromPieces([sized("   ", 90), sized("", 90), sized("Der Mond", 30)])).toBe("Der Mond");
+  });
+
+  test("Leerraum wird zu einem Leerzeichen", () => {
+    expect(titleFromPieces([sized("  Der   ", 30), sized("\t Mond ", 30)])).toBe("Der Mond");
+  });
+
+  test("keine Textstücke ergeben null", () => {
+    expect(titleFromPieces([])).toBeNull();
+    expect(titleFromPieces([sized(" ", 30)])).toBeNull();
+  });
+
+  test("mehr als 80 Zeichen ergeben null, genau 80 sind erlaubt", () => {
+    expect(titleFromPieces([sized("a".repeat(81), 30)])).toBeNull();
+    expect(titleFromPieces([sized("a".repeat(80), 30)])).toBe("a".repeat(80));
+  });
+});
+
+describe("Titel aus den Metadaten", () => {
+  test("info.Title kommt vor dc:title", () => {
+    expect(titleFromMetadata("Der Igel", "Der Hase")).toBe("Der Igel");
+  });
+
+  test("ohne info.Title gilt dc:title", () => {
+    expect(titleFromMetadata(undefined, "Der Hase")).toBe("Der Hase");
+    expect(titleFromMetadata("", "Der Hase")).toBe("Der Hase");
+    expect(titleFromMetadata(null, "Der Hase")).toBe("Der Hase");
+  });
+
+  test("ein unbrauchbarer info.Title lässt dc:title gelten", () => {
+    expect(titleFromMetadata("Dokument.docx", "Der Hase")).toBe("Der Hase");
+  });
+
+  test.each([
+    "Bericht.pdf",
+    "Bericht.doc",
+    "Bericht.docx",
+    "Bericht.odt",
+    "Bericht.rtf",
+    "Bericht.txt",
+    "Bericht.pages",
+    "Bericht.indd",
+    "Bericht.ppt",
+    "Bericht.pptx",
+    "Bericht.PDF",
+    "Microsoft Word - Bericht",
+    "untitled",
+    "Untitled",
+    "UNBENANNT",
+    "Unbenannt",
+    "Ohne Titel",
+    "ohne  titel",
+  ])("„%s“ ist unbrauchbar", (title) => {
+    expect(titleFromMetadata(title, undefined)).toBeNull();
+  });
+
+  test("Titel, die nur so anfangen oder enden, sind brauchbar", () => {
+    expect(titleFromMetadata("Untitled Story", undefined)).toBe("Untitled Story");
+    expect(titleFromMetadata("Microsoft", undefined)).toBe("Microsoft");
+    expect(titleFromMetadata("Das pdf Buch", undefined)).toBe("Das pdf Buch");
+  });
+
+  test("Werte, die keine Texte sind, ergeben null", () => {
+    expect(titleFromMetadata(42, { Title: "x" })).toBeNull();
+    expect(titleFromMetadata(undefined, undefined)).toBeNull();
+  });
+});
+
+describe("Titel aus dem Dateinamen", () => {
+  test.each([
+    ["der_kleine_drache.pdf", "der kleine drache"],
+    ["der-kleine-drache.pdf", "der kleine drache"],
+    ["Der Hase - Teil 1.pdf", "Der Hase - Teil 1"],
+    ["der_hase-teil_1.pdf", "der hase-teil 1"],
+    ["Mond.PDF", "Mond"],
+    ["Der Mond.pdf.pdf", "Der Mond.pdf"],
+    ["  Der   Mond  .pdf", "Der Mond"],
+  ])("%s ergibt „%s“", (filename, expected) => {
+    expect(titleFromFilename(filename)).toBe(expected);
+  });
+
+  test("ohne Endung .pdf bleibt der Name, wie er ist", () => {
+    expect(titleFromFilename("Der Mond.docx")).toBe("Der Mond.docx");
+  });
+
+  test("ein unbrauchbarer Name ergibt null", () => {
+    expect(titleFromFilename("1.pdf")).toBeNull();
+    expect(titleFromFilename("x.pdf")).toBeNull();
+    expect(titleFromFilename(".pdf")).toBeNull();
+    expect(titleFromFilename(`${"a".repeat(81)}.pdf`)).toBeNull();
+  });
+});
+
+describe("gemeinsame Regeln für Titel", () => {
+  test("mindestens zwei Buchstaben, Ziffern und Zeichen zählen nicht", () => {
+    expect(cleanTitle("A")).toBeNull();
+    expect(cleanTitle("A 1 !")).toBeNull();
+    expect(cleanTitle("12 345")).toBeNull();
+    expect(cleanTitle("Ab")).toBe("Ab");
+    expect(cleanTitle("Ä Ö")).toBe("Ä Ö");
+    expect(cleanTitle("A 1 b")).toBe("A 1 b");
+  });
+
+  test("Leerraum wird zu einem Leerzeichen, Anfang und Ende werden gekürzt", () => {
+    expect(cleanTitle("  Der\tgroße \n\n Hase  ")).toBe("Der große Hase");
+  });
+
+  test("die Länge zählt nach dem Zusammenfassen des Leerraums", () => {
+    expect(cleanTitle(`${"a".repeat(40)}      ${"b".repeat(39)}`)).toBe(
+      `${"a".repeat(40)} ${"b".repeat(39)}`,
+    );
+  });
+
+  test("etwas anderes als ein Text ergibt null", () => {
+    expect(cleanTitle(undefined)).toBeNull();
+    expect(cleanTitle(null)).toBeNull();
+    expect(cleanTitle(7)).toBeNull();
+  });
+});
+
+describe("suggestTitle", () => {
+  function pageOne(...text: TextPiece[]): void {
+    pdfjs.pages = [{ width: 600, height: 800, text }];
+  }
+
+  test("die größte Schrift auf Seite 1 kommt vor Metadaten und Dateiname", async () => {
+    pageOne(sized("NEU", 12), sized("Der Gruselpusel", 40));
+    pdfjs.metadata = { info: { Title: "Der Gruselpusel - einfach vorlesen!" }, metadata: null };
+
+    const pdf = await openPdf(pdfFile(10, "gruselpusel.pdf"));
+
+    expect(await pdf.suggestTitle()).toBe("Der Gruselpusel");
+  });
+
+  test("Seite 1 ohne Text: info.Title", async () => {
+    pdfjs.metadata = { info: { Title: "Der Igel" }, metadata: { get: () => "Der Hase" } };
+
+    expect(await (await openPdf(pdfFile(10, "x_y.pdf"))).suggestTitle()).toBe("Der Igel");
+  });
+
+  test("ohne info.Title: dc:title aus den XMP-Metadaten", async () => {
+    const asked: string[] = [];
+    pdfjs.metadata = {
+      info: {},
+      metadata: {
+        get: (name: string) => {
+          asked.push(name);
+          return "Der Hase";
+        },
+      },
+    };
+
+    expect(await (await openPdf(pdfFile())).suggestTitle()).toBe("Der Hase");
+    expect(asked).toEqual(["dc:title"]);
+  });
+
+  test("Seite 1 mit einem Ergebnis über 80 Zeichen: weiter mit den Metadaten", async () => {
+    pageOne(sized("a".repeat(81), 40));
+    pdfjs.metadata = { info: { Title: "Der Igel" }, metadata: null };
+
+    expect(await (await openPdf(pdfFile())).suggestTitle()).toBe("Der Igel");
+  });
+
+  test("unbrauchbare Metadaten: der Dateiname ohne .pdf", async () => {
+    pdfjs.metadata = { info: { Title: "Microsoft Word - Scan.docx" }, metadata: null };
+
+    expect(await (await openPdf(pdfFile(10, "der_kleine_drache.pdf"))).suggestTitle()).toBe(
+      "der kleine drache",
+    );
+  });
+
+  test("ohne brauchbare Quelle: null", async () => {
+    expect(await (await openPdf(pdfFile(10, "1.pdf"))).suggestTitle()).toBeNull();
+  });
+
+  test("wirft nicht, wenn Seite 1 sich nicht lesen lässt: weiter mit den Metadaten", async () => {
+    pdfjs.failText = new Error("kaputt");
+    pdfjs.metadata = { info: { Title: "Der Igel" }, metadata: null };
+
+    expect(await (await openPdf(pdfFile())).suggestTitle()).toBe("Der Igel");
+  });
+
+  test("wirft nicht, wenn die Metadaten sich nicht lesen lassen: weiter mit dem Dateinamen", async () => {
+    pdfjs.metadata = new Error("kaputt");
+
+    expect(await (await openPdf(pdfFile(10, "der_igel.pdf"))).suggestTitle()).toBe("der igel");
+  });
+
+  test("wirft nicht, wenn nichts sich lesen lässt", async () => {
+    pdfjs.failText = new Error("kaputt");
+    pdfjs.metadata = new Error("kaputt");
+
+    expect(await (await openPdf(pdfFile(10, "1.pdf"))).suggestTitle()).toBeNull();
+  });
+
+  test("Metadaten, die null oder kein Objekt sind, werfen nicht", async () => {
+    pdfjs.metadata = { info: null, metadata: null };
+
+    expect(await (await openPdf(pdfFile(10, "der_igel.pdf"))).suggestTitle()).toBe("der igel");
+  });
+
+  test("nach Seite 1 räumt cleanup auf, auch wenn das Lesen scheitert", async () => {
+    pdfjs.failText = new Error("kaputt");
+
+    await (await openPdf(pdfFile())).suggestTitle();
+
+    expect(pdfjs.cleanups).toBe(1);
+  });
+
+  test("es geht kein Abruf an einen Server und nichts in die Konsole", async () => {
+    pageOne(sized("Der Gruselpusel", 40));
+    const fetched = vi.spyOn(globalThis, "fetch");
+    const logged = [
+      vi.spyOn(console, "log"),
+      vi.spyOn(console, "info"),
+      vi.spyOn(console, "warn"),
+      vi.spyOn(console, "error"),
+      vi.spyOn(console, "debug"),
+    ];
+    pdfjs.metadata = new Error("kaputt");
+
+    await (await openPdf(pdfFile())).suggestTitle();
+
+    expect(fetched).not.toHaveBeenCalled();
+    for (const spy of logged) {
+      expect(spy).not.toHaveBeenCalled();
+    }
   });
 });
 

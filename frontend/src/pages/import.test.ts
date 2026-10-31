@@ -1346,6 +1346,8 @@ interface FakePdf extends PdfDocument {
   rendered: number[];
   textCalls: number[];
   destroyed: number;
+  /** Was `suggestTitle` liefert. */
+  title: string | null;
   /** Hält `render` an, bis `release` aufgerufen wird. */
   hold: Gate | null;
 }
@@ -1357,6 +1359,7 @@ function fakePdf(pages: number, texts: Record<number, string> = {}): FakePdf {
     rendered: [],
     textCalls: [],
     destroyed: 0,
+    title: null,
     hold: null,
     async render(number) {
       fake.rendered.push(number);
@@ -1366,6 +1369,9 @@ function fakePdf(pages: number, texts: Record<number, string> = {}): FakePdf {
     async text(number) {
       fake.textCalls.push(number);
       return texts[number] ?? "";
+    },
+    async suggestTitle() {
+      return fake.title;
     },
     async destroy() {
       fake.destroyed += 1;
@@ -1558,6 +1564,180 @@ describe("Aus einem PDF", () => {
     await takePdf(root);
 
     expect(order(root)).toEqual(["a.jpg", "seite-1.jpg", "seite-2.jpg"]);
+  });
+
+  describe("Titelvorschlag", () => {
+    const HINT = "Vorschlag aus dem PDF, bitte prüfen.";
+
+    function titleField(root: HTMLElement): HTMLInputElement {
+      return fieldOf(root, "book-title");
+    }
+
+    function titleHint(root: HTMLElement): HTMLElement | null {
+      const hint = [...root.querySelectorAll<HTMLElement>(".hint")].find(
+        (element) => element.textContent === HINT,
+      );
+      return hint === undefined || hint.hidden ? null : hint;
+    }
+
+    function type(root: HTMLElement, text: string): void {
+      const field = titleField(root);
+      field.value = text;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function titled(pages: number, title: string | null): FakePdf {
+      const pdf = fakePdf(pages);
+      pdf.title = title;
+      return pdf;
+    }
+
+    test("ein leeres Titelfeld bekommt den Vorschlag und den Hinweis", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, titled(3, "Der Gruselpusel"));
+
+      expect(titleField(root).value).toBe("Der Gruselpusel");
+      expect(titleHint(root)).not.toBeNull();
+      expect(titleHint(root)!.classList.contains("hint")).toBe(true);
+      expect(titleHint(root)!.closest("div")!.contains(titleField(root))).toBe(true);
+    });
+
+    test("ohne PDF gibt es keinen Hinweis", async () => {
+      installServer();
+      const root = await openPage();
+
+      expect(titleField(root).value).toBe("");
+      expect(titleHint(root)).toBeNull();
+    });
+
+    test("ein Feld mit nur Leerraum gilt als leer", async () => {
+      installServer();
+      const root = await openPage();
+      setTitle(root, "   ");
+
+      await choosePdf(root, titled(3, "Der Igel"));
+
+      expect(titleField(root).value).toBe("Der Igel");
+    });
+
+    test("ein getippter Titel bleibt, der Hinweis erscheint nicht", async () => {
+      installServer();
+      const root = await openPage();
+      type(root, "Mein Titel");
+
+      await choosePdf(root, titled(3, "Der Igel"));
+
+      expect(titleField(root).value).toBe("Mein Titel");
+      expect(titleHint(root)).toBeNull();
+    });
+
+    test("der Hinweis verschwindet, sobald jemand das Feld ändert, und der Inhalt gilt als getippt", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, titled(3, "Der Igel"));
+
+      type(root, "Der Igel 2");
+
+      expect(titleHint(root)).toBeNull();
+      await choosePdf(root, titled(3, "Der Hase"));
+      expect(titleField(root).value).toBe("Der Igel 2");
+      expect(titleHint(root)).toBeNull();
+    });
+
+    test("wer den Vorschlag wieder eintippt, hat ihn getippt: ein zweites PDF überschreibt ihn nicht", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, titled(3, "Der Igel"));
+
+      type(root, "Der Igel");
+
+      await choosePdf(root, titled(3, "Der Hase"));
+      expect(titleField(root).value).toBe("Der Igel");
+      expect(titleHint(root)).toBeNull();
+    });
+
+    test("ein zweites PDF ersetzt den unveränderten Vorschlag des ersten", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, titled(3, "Der Igel"));
+
+      await choosePdf(root, titled(3, "Der Hase"));
+
+      expect(titleField(root).value).toBe("Der Hase");
+      expect(titleHint(root)).not.toBeNull();
+    });
+
+    test("ein zweites PDF ohne Vorschlag lässt Feld und Hinweis, wie sie sind", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, titled(3, "Der Igel"));
+
+      await choosePdf(root, titled(3, null));
+
+      expect(titleField(root).value).toBe("Der Igel");
+      expect(titleHint(root)).not.toBeNull();
+    });
+
+    test("ohne Vorschlag bleibt das Feld leer, ohne Hinweis", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, titled(3, null));
+
+      expect(titleField(root).value).toBe("");
+      expect(titleHint(root)).toBeNull();
+    });
+
+    test("ein Titel mit HTML erscheint als Text, es entsteht kein Element", async () => {
+      installServer();
+      const root = await openPage();
+      const html = '<b>Fett</b><img src="x" onerror="alert(1)"><script>alert(2)</script>';
+
+      await choosePdf(root, titled(3, html));
+
+      expect(titleField(root).value).toBe(html);
+      expect(root.querySelector(".import-fields b, .import-fields img, .import-fields script")).toBeNull();
+      expect(titleHint(root)!.children).toHaveLength(0);
+    });
+
+    test("der Vorschlag wird mit dem Buch hochgeladen, wenn niemand ihn ändert", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, titled(2, "Der Igel"));
+      await takePdf(root);
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.titles).toEqual(["Der Igel"]);
+    });
+
+    test("der Vorschlag kommt vor der Suche nach Text, nicht danach", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = titled(40, "Der Igel");
+      const gateway = gate();
+      pdf.text = async (number) => {
+        pdf.textCalls.push(number);
+        await gateway.promise;
+        return "";
+      };
+      pdfMock.open = async () => pdf;
+      const input = pdfInputOf(root);
+      Object.defineProperty(input, "files", {
+        value: [new File(["%PDF"], "Scan.pdf", { type: "application/pdf" })],
+        configurable: true,
+      });
+
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+
+      await vi.waitFor(() => expect(pdf.textCalls).toEqual([1]));
+      expect(titleField(root).value).toBe("Der Igel");
+      gateway.release();
+      await vi.waitFor(() => expect(input.disabled).toBe(false));
+    });
   });
 
   describe("lange Werke", () => {

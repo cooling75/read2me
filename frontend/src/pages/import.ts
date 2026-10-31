@@ -58,6 +58,8 @@ interface Item {
   preview: HTMLCanvasElement | null;
 }
 
+const TITLE_HINT = "Vorschlag aus dem PDF, bitte prüfen.";
+
 const PHOTOS_HINT =
   "Jede Seite einzeln fotografieren, am besten senkrecht von oben und mit flach gedrücktem " +
   "Buch. Hier lassen sich die Fotos danach zuschneiden, drehen und sortieren. Den Vorlesetext " +
@@ -133,6 +135,8 @@ export function mount(root: HTMLElement): void {
     autocomplete: "off",
     required: "",
   });
+  const titleHint = h("p", { class: "hint field-hint" }, TITLE_HINT);
+  titleHint.hidden = true;
   const files = h("input", {
     id: "book-files",
     type: "file",
@@ -176,7 +180,7 @@ export function mount(root: HTMLElement): void {
   const fields = h(
     "fieldset",
     { class: "import-fields" },
-    h("div", {}, h("label", { for: "book-title" }, "Titel"), title),
+    h("div", {}, h("label", { for: "book-title" }, "Titel"), title, titleHint),
     h(
       "div",
       {},
@@ -221,6 +225,27 @@ export function mount(root: HTMLElement): void {
   const form = h("form", { class: "import-form" }, fields, error, progressBox);
 
   let pdf: { doc: PdfDocument; hasText: boolean } | null = null;
+  /** Der Titelvorschlag, solange er unverändert im Feld steht; sonst `null`. */
+  let suggested: string | null = null;
+
+  title.addEventListener("input", () => {
+    suggested = null;
+    titleHint.hidden = true;
+  });
+
+  /** Ein Vorschlag kommt nur in ein leeres Feld oder über den vorigen, unveränderten Vorschlag. */
+  function offerTitle(suggestion: string | null): void {
+    if (suggested !== null && title.value !== suggested) {
+      suggested = null;
+      titleHint.hidden = true;
+    }
+    if (suggestion === null || (title.value.trim() !== "" && suggested === null)) {
+      return;
+    }
+    title.value = suggestion;
+    suggested = suggestion;
+    titleHint.hidden = false;
+  }
 
   /** Was gerade übernommen wird, sperrt die Eingabefelder. */
   function setBusy(on: boolean): void {
@@ -685,6 +710,13 @@ export function mount(root: HTMLElement): void {
       void doc.destroy();
       return;
     }
+    // Der Titel kommt vor der Suche nach Text, die bei einem Scan alle Seiten durchgeht.
+    const suggestion = await doc.suggestTitle().catch(() => null);
+    if (!active()) {
+      void doc.destroy();
+      return;
+    }
+    offerTitle(suggestion);
     // Ob das PDF Text hat, entscheidet über die Checkbox; die Suche endet bei der ersten Seite mit Text.
     let hasText = false;
     for (let number = 1; number <= doc.pageCount && !hasText && active(); number += 1) {

@@ -33,6 +33,8 @@ export interface PdfDocument {
   render(pageNumber: number): Promise<Blob>;
   /** Der aufbereitete Text der Seite; `""`, wenn sie keinen hat. */
   text(pageNumber: number): Promise<string>;
+  /** Ein Titelvorschlag aus Seite 1, den Metadaten oder dem Dateinamen; wirft nie. */
+  suggestTitle(): Promise<string | null>;
   destroy(): Promise<void>;
 }
 
@@ -156,6 +158,69 @@ export function extractText(pieces: TextPiece[]): string {
   return formatParagraphs(mergeSplitParagraphs(dropPageNumbers(paragraphs)));
 }
 
+// ---------- Titelvorschlag ----------
+//
+// Reihenfolge und Regeln stehen in docs/SPEC.md, „Import aus einem PDF“, Punkt „Titelvorschlag“.
+
+const TITLE_MAX = 80;
+/** Ein Textstück gehört zum Titel, wenn es mindestens so groß ist wie dieser Anteil der größten Schrift. */
+const TITLE_SIZE_SHARE = 0.9;
+const NOT_A_TITLE = /^(untitled|unbenannt|ohne titel)$/i;
+const DOCUMENT_EXTENSION = /\.(pdf|doc|docx|odt|rtf|txt|pages|indd|ppt|pptx)$/i;
+
+/** Die Regeln für alle drei Quellen: Leerraum zusammenfassen, mindestens zwei Buchstaben, höchstens 80 Zeichen. */
+export function cleanTitle(raw: unknown): string | null {
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const title = raw.replace(/\s+/g, " ").trim();
+  const letters = title.match(/\p{L}/gu)?.length ?? 0;
+  return letters >= 2 && title.length <= TITLE_MAX ? title : null;
+}
+
+/** Quelle 1: Die Textstücke mit der größten Schrift auf Seite 1, in ihrer Reihenfolge verbunden. */
+export function titleFromPieces(pieces: TextPiece[]): string | null {
+  const sized = pieces
+    .filter((piece) => piece.str.trim() !== "")
+    .map((piece) => ({ str: piece.str, size: Math.hypot(piece.transform[2], piece.transform[3]) }))
+    .filter((piece) => Number.isFinite(piece.size) && piece.size > 0);
+  if (sized.length === 0) {
+    return null;
+  }
+  const largest = Math.max(...sized.map((piece) => piece.size));
+  return cleanTitle(
+    sized
+      .filter((piece) => piece.size >= TITLE_SIZE_SHARE * largest)
+      .map((piece) => piece.str)
+      .join(" "),
+  );
+}
+
+/** Quelle 2: `info.Title`, sonst `dc:title`; ein unbrauchbarer Titel zählt nicht. */
+export function titleFromMetadata(infoTitle: unknown, dcTitle: unknown): string | null {
+  for (const candidate of [infoTitle, dcTitle]) {
+    const title = cleanTitle(candidate);
+    if (
+      title !== null &&
+      !DOCUMENT_EXTENSION.test(title) &&
+      !title.startsWith("Microsoft ") &&
+      !NOT_A_TITLE.test(title)
+    ) {
+      return title;
+    }
+  }
+  return null;
+}
+
+/** Quelle 3: Der Dateiname ohne `.pdf`; Unterstriche, ohne Leerzeichen auch Bindestriche, werden Leerzeichen. */
+export function titleFromFilename(filename: string): string | null {
+  let name = filename.replace(/\.pdf$/i, "").replaceAll("_", " ");
+  if (!/\s/.test(name)) {
+    name = name.replaceAll("-", " ");
+  }
+  return cleanTitle(name);
+}
+
 // ---------- PDF.js ----------
 
 function isTextPiece(item: unknown): item is TextPiece {
@@ -267,6 +332,39 @@ export async function openPdf(file: File): Promise<PdfDocument> {
       } finally {
         page.cleanup();
       }
+    },
+
+    async suggestTitle() {
+      const sources: (() => Promise<string | null>)[] = [
+        async () => {
+          const page = await pdf.getPage(1);
+          try {
+            const content = await page.getTextContent();
+            return titleFromPieces(content.items.flatMap((item) => (isTextPiece(item) ? [item] : [])));
+          } finally {
+            page.cleanup();
+          }
+        },
+        async () => {
+          const { info, metadata } = await pdf.getMetadata();
+          return titleFromMetadata(
+            (info as { Title?: unknown } | null)?.Title,
+            metadata?.get("dc:title"),
+          );
+        },
+        async () => titleFromFilename(file.name),
+      ];
+      for (const source of sources) {
+        try {
+          const title = await source();
+          if (title !== null) {
+            return title;
+          }
+        } catch {
+          // Eine Quelle, die sich nicht lesen lässt, zählt als Quelle ohne Titel.
+        }
+      }
+      return null;
     },
 
     destroy: () => task.destroy(),
