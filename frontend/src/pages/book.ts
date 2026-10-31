@@ -2,6 +2,7 @@ import "../styles/home.css";
 import { ApiError, getBook, recognizePage, updatePage } from "../lib/api";
 import type { BookWithPages, Page } from "../lib/api";
 import { h } from "../lib/dom";
+import { findHeaders, hasHeaders, removeHeaders } from "../lib/headers";
 
 /** Die Buch-ID aus `#/books/{book_id}`, sonst `null`. */
 export function bookIdFromHash(hash: string): string | null {
@@ -28,6 +29,12 @@ interface Card {
   isEmpty(): boolean;
   /** Erkennt den Text, speichert ihn mit der gespeicherten Frage und zeigt ihn im Feld. */
   recognizeAndSave(): Promise<"recognized" | "no-text" | "failed">;
+  /** Der gespeicherte Vorlesetext, nicht der Inhalt des Felds. */
+  savedText(): string | null;
+  /** Das Feld weicht vom gespeicherten Text ab: Dort hat jemand getippt. */
+  hasUnsavedText(): boolean;
+  /** Speichert `text` mit der gespeicherten Frage und zeigt den gespeicherten Text im Feld. */
+  saveText(text: string | null): Promise<"saved" | "failed">;
 }
 
 function pageCard(page: Page): Card {
@@ -132,6 +139,18 @@ function pageCard(page: Page): Card {
         return "failed";
       }
     },
+    savedText: () => saved.text,
+    // Ein Textfeld liest Zeilenumbrüche immer als \n.
+    hasUnsavedText: () => text.value !== (saved.text ?? "").replace(/\r\n?/g, "\n"),
+    async saveText(next) {
+      try {
+        saved = await updatePage(page.id, { text: next, question: saved.question });
+        text.value = saved.text ?? "";
+        return "saved";
+      } catch {
+        return "failed";
+      }
+    },
   };
 }
 
@@ -142,13 +161,42 @@ function summary(recognized: number, noText: number, failed: number, canceled: b
   return canceled ? `Abgebrochen. ${counts}` : counts;
 }
 
-/** Der Knopf „Alle leeren Seiten erkennen“ mit Fortschritt und „Abbrechen“. */
+function headerSummary(removed: number, failed: number, skipped: number): string {
+  const parts = [
+    removed > 0 ? `Auf ${removed} ${removed === 1 ? "Seite" : "Seiten"} entfernt` : "",
+    failed > 0 ? `${failed} fehlgeschlagen` : "",
+    skipped > 0 ? `${skipped} mit ungespeicherten Änderungen übersprungen` : "",
+  ].filter((part) => part !== "");
+  return `${parts.join(", ")}.`;
+}
+
+/** Fragt je Kopfzeile nach und liefert die Schlüssel der bestätigten. */
+function confirmedHeaderKeys(cards: Card[]): { found: boolean; keys: string[] } {
+  const headers = findHeaders(cards.map((card) => card.savedText()));
+  const keys = headers
+    .filter((header) =>
+      window.confirm(
+        `„${header.line}“ steht auf ${header.pages} Seiten am Anfang oder Ende. Überall entfernen?`,
+      ),
+    )
+    .map((header) => header.key);
+  return { found: headers.length > 0, keys };
+}
+
+/** Die Knöpfe „Alle leeren Seiten erkennen“ (mit „Abbrechen“) und „Kopfzeilen entfernen“. */
 function bulkControls(cards: Card[]): HTMLElement {
   const start = h("button", { type: "button", class: "btn" }, "Alle leeren Seiten erkennen");
+  const headers = h("button", { type: "button", class: "btn" }, "Kopfzeilen entfernen");
   const cancel = h("button", { type: "button", class: "btn" }, "Abbrechen");
   cancel.hidden = true;
   const status = h("span", { class: "hint", role: "status" });
   let canceled = false;
+
+  // Solange einer der beiden Läufe arbeitet, sind beide Knöpfe gesperrt.
+  function setBusy(busy: boolean): void {
+    start.disabled = busy;
+    headers.disabled = busy;
+  }
 
   cancel.addEventListener("click", () => {
     canceled = true;
@@ -161,7 +209,7 @@ function bulkControls(cards: Card[]): HTMLElement {
         status.textContent = "Keine leeren Seiten.";
         return;
       }
-      start.disabled = true;
+      setBusy(true);
       cancel.hidden = false;
       cancel.disabled = false;
       canceled = false;
@@ -176,10 +224,46 @@ function bulkControls(cards: Card[]): HTMLElement {
       }
       status.textContent = summary(counts.recognized, counts["no-text"], counts.failed, canceled);
       cancel.hidden = true;
-      start.disabled = false;
+      setBusy(false);
     })();
   });
-  return h("div", { class: "actions bulk" }, start, cancel, status);
+  headers.addEventListener("click", () => {
+    void (async () => {
+      const { found, keys } = confirmedHeaderKeys(cards);
+      if (!found) {
+        status.textContent = "Keine Kopfzeilen gefunden.";
+        return;
+      }
+      if (keys.length === 0) {
+        status.textContent = "Nichts entfernt.";
+        return;
+      }
+      setBusy(true);
+      status.textContent = "";
+      let removed = 0;
+      let failed = 0;
+      let skipped = 0;
+      // Nacheinander, nie parallel; ein Fehlschlag bricht den Lauf nicht ab.
+      for (const card of cards) {
+        const text = card.savedText();
+        if (text === null || !hasHeaders(text, keys)) {
+          continue;
+        }
+        if (card.hasUnsavedText()) {
+          skipped += 1;
+          continue;
+        }
+        if ((await card.saveText(removeHeaders(text, keys))) === "saved") {
+          removed += 1;
+        } else {
+          failed += 1;
+        }
+      }
+      status.textContent = headerSummary(removed, failed, skipped);
+      setBusy(false);
+    })();
+  });
+  return h("div", { class: "actions bulk" }, start, headers, cancel, status);
 }
 
 export function mount(root: HTMLElement): void {

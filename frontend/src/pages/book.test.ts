@@ -398,6 +398,160 @@ describe("Alle leeren Seiten erkennen", () => {
   });
 });
 
+describe("Kopfzeilen entfernen", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const bookPages = () => [
+    page(0, "Der kleine Drache 1\nEs war einmal.", "Frage 0?"),
+    page(1, "Der Mond\nText eins.\n2 · DER KLEINE DRACHE", "Frage 1?"),
+    page(2, "der kleine drache\nText zwei.\n\nDer Mond", null),
+    page(3, "Ein Reim\nMitte\nDer Mond", "Frage 3?"),
+  ];
+
+  test("ohne Fund meldet die Seite das und schickt nichts", async () => {
+    const { server, root } = await mounted([page(0, "A", null), page(1, "B", null)]);
+    const confirm = vi.spyOn(window, "confirm");
+
+    button(root, "Kopfzeilen entfernen").click();
+
+    await vi.waitFor(() =>
+      expect(root.querySelector(".bulk [role=status]")?.textContent).toBe("Keine Kopfzeilen gefunden."),
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(patchCalls(server)).toEqual([]);
+  });
+
+  test("fragt je Kopfzeile in der Reihenfolge der Suche; ohne Bestätigung geht kein PATCH hinaus", async () => {
+    const { server, root } = await mounted(bookPages());
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    button(root, "Kopfzeilen entfernen").click();
+
+    await vi.waitFor(() =>
+      expect(root.querySelector(".bulk [role=status]")?.textContent).toBe("Nichts entfernt."),
+    );
+    expect(confirm.mock.calls.map(([message]) => message)).toEqual([
+      "„Der kleine Drache 1“ steht auf 3 Seiten am Anfang oder Ende. Überall entfernen?",
+      "„Der Mond“ steht auf 3 Seiten am Anfang oder Ende. Überall entfernen?",
+    ]);
+    expect(patchCalls(server)).toEqual([]);
+    expect(field(root, 0, "text").value).toBe("Der kleine Drache 1\nEs war einmal.");
+  });
+
+  test("mit Bestätigung laufen die PATCH nacheinander, die Frage bleibt, die Felder zeigen den gespeicherten Text", async () => {
+    const { server, root } = await mounted(bookPages());
+    // Nur die erste Kopfzeile wird bestätigt.
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true).mockReturnValueOnce(false);
+    let running = 0;
+    let peak = 0;
+    const inner = window.fetch as unknown as (path: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      return new Promise<Response>((resolve) => {
+        setTimeout(() => {
+          running -= 1;
+          resolve(inner(path, init));
+        }, 5);
+      });
+    });
+
+    button(root, "Kopfzeilen entfernen").click();
+    await vi.waitFor(() =>
+      expect(root.querySelector(".bulk [role=status]")?.textContent).toBe("Auf 3 Seiten entfernt."),
+    );
+
+    expect(peak).toBe(1);
+    expect(patchCalls(server)).toEqual([
+      { method: "PATCH", path: "/api/pages/p0", body: { text: "Es war einmal.", question: "Frage 0?" } },
+      { method: "PATCH", path: "/api/pages/p1", body: { text: "Der Mond\nText eins.", question: "Frage 1?" } },
+      { method: "PATCH", path: "/api/pages/p2", body: { text: "Text zwei.\n\nDer Mond", question: null } },
+    ]);
+    expect(field(root, 0, "text").value).toBe("Es war einmal.");
+    expect(field(root, 1, "text").value).toBe("Der Mond\nText eins.");
+    expect(field(root, 2, "text").value).toBe("Text zwei.\n\nDer Mond");
+    expect(field(root, 3, "text").value).toBe("Ein Reim\nMitte\nDer Mond");
+    expect(field(root, 0, "question").value).toBe("Frage 0?");
+  });
+
+  test("bleibt nichts übrig, wird null gespeichert", async () => {
+    const { server, root } = await mounted([
+      page(0, "Titel", "F?"),
+      page(1, "Titel 2\n", null),
+      page(2, "Titel", null),
+    ]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    button(root, "Kopfzeilen entfernen").click();
+    await vi.waitFor(() =>
+      expect(root.querySelector(".bulk [role=status]")?.textContent).toBe("Auf 3 Seiten entfernt."),
+    );
+
+    expect(patchCalls(server)[0].body).toEqual({ text: null, question: "F?" });
+    expect(server.pages.map((entry) => entry.text)).toEqual([null, null, null]);
+    expect(field(root, 0, "text").value).toBe("");
+  });
+
+  test("Seiten mit ungespeicherten Änderungen bleiben unberührt und stehen in der Zusammenfassung", async () => {
+    const { server, root } = await mounted(bookPages());
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    field(root, 1, "text").value = "Der Mond\nText eins.\n2 · DER KLEINE DRACHE getippt";
+    field(root, 2, "text").value = "";
+
+    button(root, "Kopfzeilen entfernen").click();
+    await vi.waitFor(() => expect(root.querySelector(".bulk [role=status]")?.textContent).toContain("übersprungen"));
+
+    expect(patchCalls(server).map((call) => call.path)).toEqual(["/api/pages/p0", "/api/pages/p3"]);
+    expect(field(root, 1, "text").value).toBe("Der Mond\nText eins.\n2 · DER KLEINE DRACHE getippt");
+    expect(field(root, 2, "text").value).toBe("");
+    expect(root.querySelector(".bulk [role=status]")?.textContent).toBe(
+      "Auf 2 Seiten entfernt, 2 mit ungespeicherten Änderungen übersprungen.",
+    );
+  });
+
+  test("ein Fehlschlag bricht den Lauf nicht ab und steht in der Zusammenfassung", async () => {
+    const { server, root } = await mounted(bookPages());
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    server.failPatch = true;
+
+    button(root, "Kopfzeilen entfernen").click();
+    await vi.waitFor(() => expect(root.querySelector(".bulk [role=status]")?.textContent).toContain("fehlgeschlagen"));
+
+    expect(patchCalls(server)).toHaveLength(4);
+    expect(root.querySelector(".bulk [role=status]")?.textContent).toBe("4 fehlgeschlagen.");
+    expect(field(root, 0, "text").value).toBe("Der kleine Drache 1\nEs war einmal.");
+  });
+
+  test("während eines Laufs sind beide Knöpfe gesperrt", async () => {
+    const { server, root } = await mounted(bookPages());
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const headers = button(root, "Kopfzeilen entfernen");
+    const recognize = button(root, "Alle leeren Seiten erkennen");
+
+    headers.click();
+    expect(headers.disabled).toBe(true);
+    expect(recognize.disabled).toBe(true);
+    await vi.waitFor(() => expect(headers.disabled).toBe(false));
+    expect(recognize.disabled).toBe(false);
+    expect(patchCalls(server).length).toBeGreaterThan(0);
+  });
+
+  test("während der Erkennung ist auch „Kopfzeilen entfernen“ gesperrt", async () => {
+    const { server, root } = await mounted([page(0, null, null)]);
+    server.ocr = { p0: "Neu" };
+    const headers = button(root, "Kopfzeilen entfernen");
+    const recognize = button(root, "Alle leeren Seiten erkennen");
+
+    recognize.click();
+    expect(headers.disabled).toBe(true);
+    expect(recognize.disabled).toBe(true);
+    await vi.waitFor(() => expect(recognize.disabled).toBe(false));
+    expect(headers.disabled).toBe(false);
+  });
+});
+
 describe("Adresse", () => {
   test("bookIdFromHash liest die Buch-ID aus `#/books/{book_id}`", () => {
     expect(bookIdFromHash("#/books/b1")).toBe("b1");

@@ -142,9 +142,12 @@ er ersetzt werden soll. Das Ergebnis erscheint nur im Feld; erst „Speichern“
 Seiten ohne gespeicherten Text und speichert jeden gefundenen Text sofort; die
 Mitmach-Frage bleibt, wie sie ist. Der Lauf zeigt „Seite 3 von 12“, lässt sich
 mit „Abbrechen“ nach der laufenden Seite anhalten und endet mit einer
-Zusammenfassung. Der erkannte Text ist ein Vorschlag zum Korrigieren. Für gute
-Ergebnisse die Seiten senkrecht von oben fotografieren und das Buch flach
-drücken; gewölbte Stellen erkennt Tesseract schlecht.
+Zusammenfassung. „Kopfzeilen entfernen“ findet Zeilen, die auf mehreren Seiten
+am Anfang oder Ende gleich sind, und fragt vor dem Entfernen. Wiederkehrende
+Reime am Seitenende sind kein Fehler; dann die Rückfrage verneinen. Der
+erkannte Text ist ein Vorschlag zum Korrigieren. Für gute Ergebnisse die Seiten
+senkrecht von oben fotografieren und das Buch flach drücken; gewölbte Stellen
+erkennt Tesseract schlecht.
 
 **Vorlesen.** Beim Buch „Sitzung starten“. Unter „Laufende Sitzung“ stehen
 dann zwei Links:
