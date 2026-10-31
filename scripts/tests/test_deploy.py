@@ -171,6 +171,16 @@ class StaticFileTests(unittest.TestCase):
         text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn('FORWARDED_ALLOW_IPS="*"', text)
 
+    def test_dockerfile_mounts_uv_only_for_uv_sync(self) -> None:
+        text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertNotIn("COPY --from=ghcr.io/astral-sh/uv", text)
+        self.assertNotIn("/usr/local/bin/uv", text)
+        # Fortsetzungszeilen zusammenziehen, damit das RUN als Ganzes zu prüfen ist.
+        instructions = text.replace("\\\n", " ").splitlines()
+        sync = [line for line in instructions if "uv sync" in line and line.startswith("RUN ")]
+        self.assertEqual(len(sync), 1)
+        self.assertIn("--mount=from=ghcr.io/astral-sh/uv:", sync[0])
+
     def test_dockerfile_copies_alembic_and_installs_no_extra_packages(self) -> None:
         text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("COPY backend/alembic.ini ./", text)
@@ -470,6 +480,11 @@ class DockerRuntimeTests(unittest.TestCase):
     def test_health_is_ok_and_database_was_created_on_empty_volume(self) -> None:
         self.assertEqual(json.loads(self.health_body), {"status": "ok"})
         self.compose("exec", "-T", "read2me", "test", "-f", "/data/read2me.db")
+
+    def test_image_has_no_uv(self) -> None:
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.compose("exec", "-T", "read2me", "sh", "-c", "command -v uv")
+        self.assertEqual(raised.exception.stdout, "")
 
     def test_no_published_ports(self) -> None:
         ps = self.compose("ps", "--format", "json").stdout.strip()
