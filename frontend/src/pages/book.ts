@@ -44,6 +44,11 @@ function pageCard(page: Page): Card {
   text.value = page.text ?? "";
   const question = h("textarea", { id: `${id}-question`, name: "question", rows: "2" });
   question.value = page.question ?? "";
+  const questionLabel = h(
+    "label",
+    { for: `${id}-question` },
+    `Mitmach-Frage, Seite ${page.index + 1}`,
+  );
   const status = h("span", { class: "hint", role: "status" });
   const save = h("button", { type: "submit", class: "btn primary" }, "Speichern");
   const recognize = h("button", { type: "button", class: "btn" }, "Text erkennen");
@@ -65,11 +70,34 @@ function pageCard(page: Page): Card {
       h("label", { for: `${id}-text` }, `Vorlesetext, Seite ${page.index + 1}`),
       text,
       h("div", { class: "actions" }, recognize),
-      h("label", { for: `${id}-question` }, `Mitmach-Frage, Seite ${page.index + 1}`),
+      questionLabel,
       question,
       h("div", { class: "actions" }, save, status),
     ),
   );
+  // Ohne gespeicherte Frage bleibt das Feld zu; an seiner Stelle steht der Knopf.
+  if (page.question === null) {
+    questionLabel.hidden = true;
+    question.hidden = true;
+    const addQuestion = h(
+      "button",
+      {
+        type: "button",
+        class: "btn",
+        "aria-label": `Mitmach-Frage zu Seite ${page.index + 1} hinzufügen`,
+      },
+      "+ Mitmach-Frage",
+    );
+    const addActions = h("div", { class: "actions" }, addQuestion);
+    addQuestion.addEventListener("click", () => {
+      questionLabel.hidden = false;
+      question.hidden = false;
+      addActions.hidden = true;
+      addQuestion.hidden = true;
+      question.focus();
+    });
+    questionLabel.before(addActions);
+  }
   recognize.addEventListener("click", () => {
     if (text.value.trim() !== "" && !window.confirm("Der vorhandene Text wird ersetzt. Fortfahren?")) {
       return;

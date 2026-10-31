@@ -134,7 +134,8 @@ Texterkennung.
 
 **Texte und Fragen.** Bei einem Buch „Texte bearbeiten“ wählen, je Seite den
 Vorlesetext und die Mitmach-Frage eintragen und „Speichern“. Beides sieht nur,
-wer vorliest.
+wer vorliest. Die Mitmach-Frage ist freiwillig: Fehlt sie, steht unter dem
+Vorlesetext der Knopf „+ Mitmach-Frage“, der das Feld öffnet.
 
 **Text erkennen lassen.** Unter dem Feld Vorlesetext holt „Text erkennen“ den
 Text aus dem Foto der Seite. Steht schon Text im Feld, fragt read2me vorher, ob

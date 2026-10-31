@@ -552,6 +552,155 @@ describe("Kopfzeilen entfernen", () => {
   });
 });
 
+describe("Mitmach-Frage nur bei Bedarf", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const addButton = (root: HTMLElement, pageIndex: number) =>
+    button(root, "+ Mitmach-Frage", card(root, pageIndex));
+  const questionLabel = (root: HTMLElement, pageIndex: number) =>
+    card(root, pageIndex).querySelector<HTMLLabelElement>(
+      `label[for="${field(root, pageIndex, "question").id}"]`,
+    )!;
+
+  test("eine Seite mit Frage zeigt Beschriftung und Feld, ohne Knopf", async () => {
+    const { root } = await mounted([page(0, null, "Wo ist der Mond?")]);
+
+    expect(questionLabel(root, 0).hidden).toBe(false);
+    expect(field(root, 0, "question").hidden).toBe(false);
+    expect(card(root, 0).textContent).not.toContain("+ Mitmach-Frage");
+  });
+
+  test("eine Seite ohne Frage zeigt den Knopf; Beschriftung und Feld sind hidden", async () => {
+    const { root } = await mounted([page(0, "Text", null)]);
+
+    const add = addButton(root, 0);
+    expect(add.type).toBe("button");
+    expect(add.classList.contains("btn")).toBe(true);
+    expect(add.parentElement?.classList.contains("actions")).toBe(true);
+    expect(add.getAttribute("aria-label")).toBe("Mitmach-Frage zu Seite 1 hinzufügen");
+    expect(questionLabel(root, 0).hidden).toBe(true);
+    expect(field(root, 0, "question").hidden).toBe(true);
+    expect(field(root, 0, "text").hidden).toBe(false);
+  });
+
+  test("Tippen zeigt Feld und Beschriftung, blendet den Knopf aus, setzt den Fokus ins Feld und schickt nichts", async () => {
+    const { server, root } = await mounted([page(0, "Text", null)]);
+    const callsBefore = server.calls.length;
+    const add = addButton(root, 0);
+
+    add.click();
+
+    expect(questionLabel(root, 0).hidden).toBe(false);
+    expect(field(root, 0, "question").hidden).toBe(false);
+    expect(add.hidden).toBe(true);
+    expect(add.parentElement?.hidden).toBe(true);
+    expect(document.activeElement).toBe(field(root, 0, "question"));
+    expect(server.calls).toHaveLength(callsBefore);
+  });
+
+  test("Speichern ohne geöffnetes Feld schickt den Vorlesetext und question null; der Knopf bleibt", async () => {
+    const { server, root } = await mounted([page(0, "Text", null)]);
+
+    save(root, 0);
+
+    await vi.waitFor(() => expect(cardStatus(root, 0)).toBe("Gespeichert"));
+    expect(patchCalls(server)).toEqual([
+      { method: "PATCH", path: "/api/pages/p0", body: { text: "Text", question: null } },
+    ]);
+    expect(questionLabel(root, 0).hidden).toBe(true);
+    expect(addButton(root, 0).hidden).toBe(false);
+  });
+
+  test("eine nach dem Öffnen eingetragene Frage wird gespeichert und nach dem Neuladen gezeigt", async () => {
+    const { server, root } = await mounted([page(0, "Text", null)]);
+    addButton(root, 0).click();
+    field(root, 0, "question").value = "Wo ist der Mond?";
+
+    save(root, 0);
+
+    await vi.waitFor(() => expect(cardStatus(root, 0)).toBe("Gespeichert"));
+    expect(patchCalls(server)).toEqual([
+      { method: "PATCH", path: "/api/pages/p0", body: { text: "Text", question: "Wo ist der Mond?" } },
+    ]);
+
+    const reloaded = newRoot();
+    mount(reloaded);
+    await vi.waitFor(() => expect(reloaded.querySelector("form.page-card")).not.toBeNull());
+    expect(questionLabel(reloaded, 0).hidden).toBe(false);
+    expect(field(reloaded, 0, "question").value).toBe("Wo ist der Mond?");
+    expect(card(reloaded, 0).textContent).not.toContain("+ Mitmach-Frage");
+  });
+
+  test("ein geleertes Feld wird als null gespeichert, bleibt bis zum Neuladen sichtbar und zeigt danach den Knopf", async () => {
+    const { server, root } = await mounted([page(0, "Text", null)]);
+    addButton(root, 0).click();
+    field(root, 0, "question").value = "Frage";
+    save(root, 0);
+    await vi.waitFor(() => expect(cardStatus(root, 0)).toBe("Gespeichert"));
+
+    field(root, 0, "question").value = "";
+    save(root, 0);
+
+    await vi.waitFor(() => expect(cardStatus(root, 0)).toBe("Gespeichert"));
+    expect(patchCalls(server)[1]).toEqual({
+      method: "PATCH",
+      path: "/api/pages/p0",
+      body: { text: "Text", question: null },
+    });
+    expect(questionLabel(root, 0).hidden).toBe(false);
+    expect(field(root, 0, "question").hidden).toBe(false);
+
+    const reloaded = newRoot();
+    mount(reloaded);
+    await vi.waitFor(() => expect(reloaded.querySelector("form.page-card")).not.toBeNull());
+    expect(questionLabel(reloaded, 0).hidden).toBe(true);
+    expect(addButton(reloaded, 0).hidden).toBe(false);
+  });
+
+  test("Alle leeren Seiten erkennen ändert an Feld und Knopf nichts", async () => {
+    const { server, root } = await mounted([page(0, null, null), page(1, null, "Frage 1?")]);
+    server.ocr = { p0: "Text 0", p1: "Text 1" };
+
+    button(root, "Alle leeren Seiten erkennen").click();
+    await vi.waitFor(() => expect(root.querySelector(".bulk [role=status]")?.textContent).toContain("erkannt"));
+
+    expect(patchCalls(server)).toEqual([
+      { method: "PATCH", path: "/api/pages/p0", body: { text: "Text 0", question: null } },
+      { method: "PATCH", path: "/api/pages/p1", body: { text: "Text 1", question: "Frage 1?" } },
+    ]);
+    expect(questionLabel(root, 0).hidden).toBe(true);
+    expect(field(root, 0, "question").hidden).toBe(true);
+    expect(addButton(root, 0).hidden).toBe(false);
+    expect(field(root, 1, "question").hidden).toBe(false);
+    expect(card(root, 1).textContent).not.toContain("+ Mitmach-Frage");
+  });
+
+  test("Kopfzeilen entfernen ändert an Feld und Knopf nichts", async () => {
+    const { server, root } = await mounted([
+      page(0, "Titel\nEins", null),
+      page(1, "Titel\nZwei", null),
+      page(2, "Titel\nDrei", "Frage 2?"),
+    ]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    button(root, "Kopfzeilen entfernen").click();
+    await vi.waitFor(() =>
+      expect(root.querySelector(".bulk [role=status]")?.textContent).toBe("Auf 3 Seiten entfernt."),
+    );
+
+    expect(patchCalls(server)).toEqual([
+      { method: "PATCH", path: "/api/pages/p0", body: { text: "Eins", question: null } },
+      { method: "PATCH", path: "/api/pages/p1", body: { text: "Zwei", question: null } },
+      { method: "PATCH", path: "/api/pages/p2", body: { text: "Drei", question: "Frage 2?" } },
+    ]);
+    expect(questionLabel(root, 0).hidden).toBe(true);
+    expect(addButton(root, 0).hidden).toBe(false);
+    expect(field(root, 2, "question").hidden).toBe(false);
+  });
+});
+
 describe("Adresse", () => {
   test("bookIdFromHash liest die Buch-ID aus `#/books/{book_id}`", () => {
     expect(bookIdFromHash("#/books/b1")).toBe("b1");
