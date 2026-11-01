@@ -11,6 +11,9 @@ Arbeitspaket.
   keine Registrierung.
 - Bilder liegen im Dateisystem, Metadaten in SQLite.
 - Der Server von read2me ruft nichts aus dem Internet ab.
+- Auch die Seiten im Browser rufen von sich aus nichts von fremden Servern ab.
+  Einzige Ausnahme ist die Prüfung auf eine neue Version auf der Startseite
+  des Owners (Abschnitt „Version“).
 
 ## Datenmodell
 
@@ -122,6 +125,45 @@ Regeln stehen in `CLAUDE.md` unter „Updates ohne Bruch“.
   Abschnitt, scheitert das Release.
 - Vor jedem Release startet ein Test das zuletzt veröffentlichte Image, legt
   Daten an und startet dann das neue Image auf denselben Daten.
+
+## Version
+
+Jedes Image kennt seine Version (AP-26).
+
+- Das `Dockerfile` hat das Build-Argument `READ2ME_VERSION`, Standard `dev`.
+  Die Release-Kette setzt es auf die Version des Tags ohne `v`, etwa `1.2.0`.
+  Jeder andere Bau, auch der in `ci.yml` und `docker compose build`, heißt
+  `dev`.
+- Der Server liest die Version aus der Umgebungsvariablen `READ2ME_VERSION`
+  (Standard `dev`) und schreibt sie beim Start einmal ins Log:
+  `{"event": "startup", "version": "1.2.0"}`. Die Variable gehört ins Image,
+  nicht in `.env`.
+- Das Frontend bekommt dieselbe Version beim Bauen als
+  `VITE_READ2ME_VERSION`. Die Startseite des Owners zeigt sie nach der
+  Anmeldung unten als „read2me {version}“. Die Anmeldeseite, die
+  Leseansichten und alle Antworten des Servers nennen sie nicht.
+
+**Prüfung auf eine neue Version.** Nur auf der Startseite des Owners nach der
+Anmeldung und nur, wenn die eigene Version die Form `X.Y.Z` hat (nie bei
+`dev`):
+
+- Höchstens einmal in 24 Stunden je Browser fragt die Seite
+  `https://api.github.com/repos/cooling75/read2me/releases/latest`, mit
+  `credentials: "omit"`, `referrerPolicy: "no-referrer"` und dem Header
+  `Accept: application/vnd.github+json`. Wann zuletzt gefragt wurde und was
+  herauskam, steht in `localStorage`. Ist `localStorage` nicht nutzbar, fragt
+  die Seite nicht.
+- Aus der Antwort zählt nur `tag_name` der Form `vX.Y.Z`. Die Adresse des
+  Hinweises bildet die Seite selbst:
+  `https://github.com/cooling75/read2me/releases/tag/vX.Y.Z`.
+- Ist die Version neuer als die eigene (Vergleich Zahl für Zahl), erscheint
+  unter der Version „Version {X.Y.Z} ist erschienen.“ mit dem Link „Was ist
+  neu?“ (neuer Tab, `rel="noopener noreferrer"`). Ist die Hauptversion neuer,
+  steht dahinter: „Neue Hauptversion: vor dem Update die Hinweise lesen.“
+- Ein Fehler, eine Antwort ohne passendes `tag_name`, ein privates Repo (404)
+  oder ein Limit von GitHub zeigen nichts an und zählen als Abfrage; die
+  nächste folgt frühestens nach 24 Stunden.
+- Der Server ist daran nicht beteiligt.
 
 ## HTTP-Endpunkte
 

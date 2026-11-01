@@ -36,6 +36,7 @@ committetem Code.
 | AP-14, AP-15, AP-24 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
+| AP-26 | mittel | Image, Release-Kette, Server und der einzige Abruf nach außen |
 | AP-22 | mittel | Test gegen einen echten Container, Prüfung der Logs, CI |
 | AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
 | AP-16 | stark | Datenbank beim Start, Release-Pipeline; ein Fehler kostet Daten |
@@ -100,3 +101,6 @@ zu allen.
 AP-24 (Titel aus dem PDF) und AP-25 (Mitmach-Frage nur bei Bedarf) kamen
 am 31. Oktober 2026 dazu. AP-24 läuft parallel zu den übrigen; AP-25 ändert
 `frontend/src/pages/book.ts` und folgt nach AP-23.
+
+AP-26 (Version anzeigen und auf neue hinweisen) kam am 1. November 2026 dazu
+und hängt nur von erledigten Paketen ab.
