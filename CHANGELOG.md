@@ -5,6 +5,25 @@ einer Hauptversion genügt für ein Update das neue Image (siehe „Aktualisiere
 im [README](README.md)). Die Zeile „Beim Update zu tun“ sagt, ob darüber
 hinaus etwas nötig ist.
 
+## 1.2.0 – 1. November 2026
+
+- PDF-Import: read2me schlägt den Titel vor, meist die größte Schrift auf der
+  ersten Seite, sonst den Titel aus dem PDF oder den Dateinamen. Ein schon
+  getippter Titel bleibt.
+- Buchseite: „Kopfzeilen entfernen“ findet Zeilen, die auf mehreren Seiten am
+  Anfang oder Ende gleich sind, etwa den Buchtitel mit Seitenzahl, und
+  entfernt sie nach Rückfrage.
+- Buchseite: Die Mitmach-Frage ist freiwillig. Ohne Frage steht dort nur der
+  Knopf „+ Mitmach-Frage“.
+- Das Image ist rund 76 MB kleiner, weil das Bauwerkzeug `uv` nicht mehr
+  darin steckt.
+- Der Server nimmt über WebSocket nur noch Nachrichten bis 4096 Byte an. Die
+  App schickt nie größere.
+- Intern: Ein Durchlauf gegen das fertige Image läuft jetzt bei jedem Push in
+  der CI und prüft dabei auch, dass keine Geheimnisse in den Logs stehen.
+
+**Beim Update zu tun:** nichts.
+
 ## 1.1.1 – 12. Oktober 2026
 
 - Behoben: Seit 1.1.0 legte sich auf der Startseite die Bücherliste über
