@@ -1,5 +1,11 @@
 # read2me
 
+[![Version](https://img.shields.io/github/v/release/cooling75/read2me?label=Version)](https://github.com/cooling75/read2me/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/cooling75/read2me/ci.yml?branch=main&label=CI)](https://github.com/cooling75/read2me/actions/workflows/ci.yml)
+[![Image](https://img.shields.io/badge/Image-ghcr.io%2Fcooling75%2Fread2me-2496ED?logo=docker&logoColor=white)](https://github.com/cooling75/read2me/pkgs/container/read2me)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
+[![TypeScript](https://img.shields.io/badge/TypeScript-ohne%20Framework-3178C6?logo=typescript&logoColor=white)](frontend/package.json)
+
 Gemeinsam ein Bilderbuch anschauen, während einer vorliest, auf zwei Geräten
 und über beliebige Entfernung. Den Ton macht ihr per Telefon oder Videoanruf;
 read2me sorgt dafür, dass beide immer dieselbe Seite sehen.
