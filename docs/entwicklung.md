@@ -36,8 +36,8 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-21](ap/AP-21-dom-hilfe.md) | Gemeinsame DOM-Hilfsfunktion | erledigt (`4ed0ce3`) |
 | [AP-22](ap/AP-22-durchlauf-ci.md) | Durchlauf gegen den Container in der CI | erledigt (`e0b1290`); lokal gegen ein Image mit AP-19 und AP-21 grün, Logs ohne Geheimnisse, Container und Volume danach entfernt; auf GitHub im Job `docker` bestätigt (`97c60b1`) |
 | [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | erledigt (`4aaaa80`); in Chromium gegen einen Container bei 375 Pixeln geprüft: Kopfzeile in drei Schreibweisen gefunden, eine Seite mit getipptem Text übersprungen, Mitmach-Frage blieb |
-| [AP-24](ap/AP-24-pdf-titel.md) | Titel aus dem PDF vorschlagen | offen |
-| [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | offen |
+| [AP-24](ap/AP-24-pdf-titel.md) | Titel aus dem PDF vorschlagen | erledigt (`d4e56b1`); in Chromium gegen einen Container mit zwei PDFs von einfachvorlesen.de und einem ohne Textebene geprüft: größte Schrift, Ersatz des unveränderten Vorschlags, Dateiname, getippter Titel bleibt; kein Abruf an fremde Server |
+| [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | erledigt (`084de7e`); in Chromium bei 375 Pixeln geprüft: Knopf 44 Pixel hoch, Tippen öffnet das Feld mit Fokus und ohne Anfrage, Frage nach dem Neuladen im Feld |
 
 ## Releases
 
@@ -65,6 +65,12 @@ Ideen, die noch kein Paket haben:
   - Optional ein Bildmodell über eine API. Es liest auch gewölbte Seiten,
     schickt die Fotos aber an einen fremden Dienst und braucht einen
     Schlüssel.
+- **`[hidden]` auf den Owner-Seiten:** `home.css` setzt `display: block` für
+  Beschriftungen und Textfelder. Dass `hidden` dort trotzdem wirkt, liegt nur an
+  der Regel `[hidden] { display: none !important; }` in `read.css`, die über das
+  gemeinsame Bundle auch die Owner-Seiten trifft. AP-25 verlässt sich darauf.
+  Abhilfe: dieselbe Regel in `home.css`, damit die Owner-Seiten nicht von den
+  Stilen der Leseansicht abhängen. Gefunden von der Sitzung zu AP-25.
 - **Links zu beliebigen PDFs:** bewusst nicht. Der Browser darf fremde Dateien
   meist nicht lesen (CORS), und ein Abruf durch den Server würde ihn Adressen im
   Heimnetz erreichen lassen. Entschieden am 10. Oktober 2026: Der Server lädt
