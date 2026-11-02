@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 DEFAULT_INVITE_TTL_HOURS = 4
+DEFAULT_VERSION = "dev"
 
 
 class ConfigError(RuntimeError):
@@ -19,6 +20,8 @@ class Settings:
     data_dir: Path
     base_url: str
     invite_ttl_hours: int
+    # Steckt im Image (Build-Argument READ2ME_VERSION), nicht in .env.
+    version: str = DEFAULT_VERSION
 
 
 def _required(name: str) -> str:
@@ -47,6 +50,7 @@ def load_settings() -> Settings:
         data_dir=Path(os.environ.get("DATA_DIR") or "./data"),
         base_url=_required("BASE_URL"),
         invite_ttl_hours=_positive_int("INVITE_TTL_HOURS", DEFAULT_INVITE_TTL_HOURS),
+        version=os.environ.get("READ2ME_VERSION", "").strip() or DEFAULT_VERSION,
     )
 
 

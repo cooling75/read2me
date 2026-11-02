@@ -181,6 +181,47 @@ class StaticFileTests(unittest.TestCase):
         self.assertEqual(len(sync), 1)
         self.assertIn("--mount=from=ghcr.io/astral-sh/uv:", sync[0])
 
+    def test_dockerfile_passes_the_version_to_frontend_build_and_server(self) -> None:
+        text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        # Fortsetzungszeilen zusammenziehen; Kommentare und Leerzeilen fallen weg.
+        instructions = [
+            line.strip()
+            for line in text.replace("\\\n", " ").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        arg = "ARG READ2ME_VERSION=dev"
+        self.assertEqual(instructions.count(arg), 2)
+        stages = [i for i, line in enumerate(instructions) if line.startswith("FROM ")]
+        self.assertEqual(len(stages), 2)
+
+        # Erste Stufe: direkt vor dem Bau, damit `npm ci` im Cache bleibt.
+        build = instructions.index("RUN npm run build")
+        self.assertEqual(
+            instructions[build - 2 : build],
+            [arg, "ENV VITE_READ2ME_VERSION=$READ2ME_VERSION"],
+        )
+        self.assertLess(instructions.index("RUN npm ci"), build - 2)
+
+        # Zweite Stufe: nach dem Frontend, damit `uv sync` und `apt-get` im Cache bleiben.
+        copy = next(
+            i for i, line in enumerate(instructions) if line.startswith("COPY --from=frontend")
+        )
+        self.assertEqual(
+            instructions[copy + 1 : copy + 3],
+            [arg, "ENV READ2ME_VERSION=$READ2ME_VERSION"],
+        )
+        for before in ("apt-get install", "uv sync"):
+            position = next(i for i, line in enumerate(instructions) if before in line)
+            self.assertLess(position, copy, before)
+        self.assertGreater(copy, stages[1])
+
+    def test_version_is_not_in_compose_env_example_or_ci_build(self) -> None:
+        # Die Version steckt im Image, nicht in .env; jeder andere Bau heißt dev.
+        for name in ("docker-compose.yml", ".env.example", ".github/workflows/ci.yml"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertNotIn("READ2ME_VERSION", text, name)
+            self.assertNotIn("build-args", text, name)
+
     def test_dockerfile_copies_alembic_and_installs_no_extra_packages(self) -> None:
         text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("COPY backend/alembic.ini ./", text)
@@ -518,6 +559,16 @@ class DockerRuntimeTests(unittest.TestCase):
             {"messages": [{"type": "error", "code": "invalid_token"}], "close": 1000},
         )
         self.assertEqual(result["4097"], {"messages": [], "close": 1009})
+
+    def test_log_has_exactly_one_startup_entry_with_version_dev(self) -> None:
+        logs = self.compose("logs", "--no-color", "read2me").stdout
+        entries = [json.loads(line[line.index("{") :]) for line in logs.splitlines() if "{" in line]
+        startups = [entry for entry in entries if entry.get("event") == "startup"]
+        self.assertEqual(len(startups), 1)
+        self.assertEqual(startups[0]["version"], "dev")
+        self.assertEqual([e for e in entries if e is not startups[0] and "version" in e], [])
+        env = self.compose("exec", "-T", "read2me", "printenv", "READ2ME_VERSION").stdout
+        self.assertEqual(env.strip(), "dev")
 
     def test_no_access_log_lines_after_a_request(self) -> None:
         logs = self.compose("logs", "--no-color", "read2me").stdout

@@ -5,6 +5,9 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# Erst hier, damit `npm ci` im Cache bleibt, wenn sich nur die Version ändert (AP-26).
+ARG READ2ME_VERSION=dev
+ENV VITE_READ2ME_VERSION=$READ2ME_VERSION
 RUN npm run build
 
 # Stufe 2: Backend, liefert das gebaute Frontend als statische Dateien aus
@@ -27,6 +30,9 @@ COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
 COPY backend/app ./app
 COPY --from=frontend /frontend/dist ./static
+# Zuletzt, damit `uv sync` und `apt-get` im Cache bleiben (AP-26).
+ARG READ2ME_VERSION=dev
+ENV READ2ME_VERSION=$READ2ME_VERSION
 EXPOSE 8000
 # sh -c, weil die Exec-Form keine Variablen auflöst (FORWARDED_ALLOW_IPS).
 # --no-access-log: Das Access-Log würde Sitzungstoken aus /invite/{token} schreiben.

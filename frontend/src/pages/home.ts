@@ -10,6 +10,7 @@ import {
 } from "../lib/api";
 import type { Book, CreatedSession } from "../lib/api";
 import { h } from "../lib/dom";
+import { checkForUpdate, isNewerMajor, ownVersion, releaseUrl } from "../lib/version";
 
 const SESSION_KEY = "read2me.session";
 
@@ -72,6 +73,13 @@ export function mount(root: HTMLElement): void {
   root.replaceChildren(view);
 
   let session = readStoredSession();
+
+  // Die Version und der Hinweis auf eine neuere stehen unter der Buchliste. Der Behälter bleibt
+  // über alle Neuzeichnungen derselbe, damit der Hinweis auch dann ankommt, wenn die Antwort
+  // erst nach dem nächsten showShelf da ist.
+  const version = ownVersion();
+  const versionNote = h("div", {}, h("p", { class: "hint" }, `read2me ${version}`));
+  let updateChecked = false;
 
   function brand(): HTMLElement {
     return h(
@@ -255,6 +263,46 @@ export function mount(root: HTMLElement): void {
     );
   }
 
+  function updateNote(newer: string): HTMLElement {
+    const note = h(
+      "p",
+      { class: "hint" },
+      `Version ${newer} ist erschienen. `,
+      h(
+        "a",
+        { class: "btn", href: releaseUrl(newer), target: "_blank", rel: "noopener noreferrer" },
+        "Was ist neu?",
+      ),
+    );
+    if (isNewerMajor(newer, version)) {
+      note.append(" Neue Hauptversion: vor dem Update die Hinweise lesen.");
+    }
+    return note;
+  }
+
+  /** Fragt einmal je Aufruf der Seite; die Antwort blockiert nichts und kommt später dazu. */
+  function startUpdateCheck(): void {
+    if (updateChecked) {
+      return;
+    }
+    updateChecked = true;
+    let storage: Storage | null = null;
+    try {
+      storage = localStorage;
+    } catch {
+      // Gesperrt: ohne Speicher fragt die Seite nicht.
+    }
+    void checkForUpdate(version, {
+      fetch: (url, init) => fetch(url, init),
+      storage,
+      now: Date.now(),
+    }).then((newer) => {
+      if (newer !== null) {
+        versionNote.append(updateNote(newer));
+      }
+    });
+  }
+
   function showShelf(books: Book[], message = ""): void {
     const signOut = h("button", { type: "button", class: "btn" }, "Abmelden");
     signOut.addEventListener("click", () => {
@@ -280,12 +328,13 @@ export function mount(root: HTMLElement): void {
     if (session !== null) {
       view.append(sessionPanel(books, session));
     }
-    view.append(shelf);
+    view.append(shelf, versionNote);
   }
 
   async function load(): Promise<void> {
     try {
       showShelf(await listBooks());
+      startUpdateCheck();
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         showLogin();

@@ -644,6 +644,14 @@ class ReleaseChainTests(unittest.TestCase):
         for pattern in ("{{version}}", "{{major}}.{{minor}}", "{{major}}"):
             self.assertIn(f"type=semver,pattern={pattern}\n", tags + "\n")
 
+    def test_release_gives_the_tag_version_to_the_build(self) -> None:
+        image = job(RELEASE, "image")
+        build = image[image.index("- name: Bauen und veröffentlichen") :]
+        self.assertIn("build-args: READ2ME_VERSION=${{ steps.meta.outputs.version }}", build)
+        # `version` ist der erste Tag der Berechnung, also die Version des Git-Tags ohne `v`.
+        tags = image[image.index("          tags: |\n") :].splitlines()[1]
+        self.assertEqual(tags.strip(), "type=semver,pattern={{version}}")
+
     def test_update_test_reads_the_private_package_also_from_the_release(self) -> None:
         deploy = job(CI, "deploy")
         self.assertIn("packages: read", deploy)

@@ -17,7 +17,7 @@ from typing import Any
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # Die einzigen Felder, die ein Logeintrag über `extra` ausgeben darf.
-FIELDS = ("session_id", "role", "method", "route", "status", "limit")
+FIELDS = ("session_id", "role", "method", "route", "status", "limit", "version")
 
 KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 

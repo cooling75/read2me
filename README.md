@@ -201,6 +201,12 @@ es damit zur vorigen Version zurückgeht, steht unter „Rückweg“ in
 [docs/betrieb.md](docs/betrieb.md). Was bei einer Version zu beachten ist,
 steht in [CHANGELOG.md](CHANGELOG.md).
 
+Die Startseite zeigt unten die laufende Version und weist auf eine neuere hin.
+Dafür fragt der Browser höchstens einmal am Tag bei GitHub nach, ohne Cookies
+und ohne Referrer. GitHub sieht dabei die Internetadresse des Geräts und den
+Domainnamen der Instanz, den jeder Browser bei einer solchen Anfrage
+mitschickt. Der Server fragt nie.
+
 Wer selbst baut, holt den neuen Stand mit `git pull` und startet mit
 `docker compose up -d --build`.
 

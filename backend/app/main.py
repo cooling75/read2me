@@ -31,6 +31,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     # Fehlt eine Pflichtvariable, bricht der Start hier ab.
     settings = get_settings()
+    # Die einzige Stelle, die die Version nennt: kein Endpunkt, kein anderer Logeintrag.
+    logger.info("startup", extra={"event": "startup", "version": settings.version})
     run_migrations(settings.data_dir)
     engine = make_engine(settings.data_dir)
     with DbSession(engine) as db:

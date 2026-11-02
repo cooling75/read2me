@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CHECK_INTERVAL_MS, LATEST_RELEASE_API, UPDATE_KEY } from "../lib/version";
 import { route } from "../main";
 import { mount } from "./home";
 
@@ -25,7 +26,14 @@ function book(id: string, title: string, pageCount: number): Book {
 
 /** Ein winziger Ersatz für das Backend: Anmeldung, Bücher, Sitzungen. */
 function installServer(books: Book[], loggedIn = false) {
-  const server = { loggedIn, books, calls: [] as Call[] };
+  const server = {
+    loggedIn,
+    books,
+    calls: [] as Call[],
+    // Die Anfragen an GitHub (AP-26), mit den Optionen, und was GitHub darauf antwortet.
+    github: [] as RequestInit[],
+    latest: { status: 404, body: {} as unknown, gate: null as Promise<void> | null },
+  };
   const fetchStub = vi.fn((path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
@@ -33,6 +41,13 @@ function installServer(books: Book[], loggedIn = false) {
     const json = (status: number, payload: unknown) =>
       Promise.resolve(Response.json(payload, { status }));
     const empty = (status: number) => Promise.resolve(new Response(null, { status }));
+
+    if (path === LATEST_RELEASE_API) {
+      server.github.push(init);
+      const answer = () => Response.json(server.latest.body, { status: server.latest.status });
+      const gate = server.latest.gate ?? Promise.resolve();
+      return gate.then(answer);
+    }
 
     if (method === "POST" && path === "/api/login") {
       if ((body as { token: string }).token !== OWNER_TOKEN) {
@@ -108,6 +123,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "share");
   Reflect.deleteProperty(navigator, "clipboard");
   localStorage.clear();
@@ -351,6 +368,297 @@ describe("Sitzung", () => {
 
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(READER_URL));
     await vi.waitFor(() => expect(row.textContent).toContain("Link kopiert"));
+  });
+});
+
+/** Wartet, bis Antworten, die schon unterwegs sind, die Seite erreicht haben. */
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+describe("Version", () => {
+  function release(server: ReturnType<typeof installServer>, tag: unknown): void {
+    server.latest.status = 200;
+    server.latest.body = { tag_name: tag };
+  }
+
+  async function shelfOf(root: HTMLElement): Promise<void> {
+    await vi.waitFor(() => expect(root.querySelector(".covers")).not.toBeNull());
+  }
+
+  function note(root: HTMLElement): string {
+    return root.textContent ?? "";
+  }
+
+  test("die Anmeldeseite nennt die Version nicht und fragt nicht bei GitHub", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)]);
+    release(server, "v1.3.0");
+    const root = newRoot();
+    mount(root);
+
+    await vi.waitFor(() => expect(root.querySelector("form.login")).not.toBeNull());
+    await settle();
+
+    expect(note(root)).not.toContain("1.2.0");
+    expect(note(root)).not.toContain("ist erschienen");
+    expect(server.github).toHaveLength(0);
+  });
+
+  test("nach der Anmeldung steht unter der Buchliste „read2me {version}“", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    installServer([book("b1", "Der Mond", 3)]);
+    const root = newRoot();
+    mount(root);
+
+    await logIn(root, OWNER_TOKEN);
+    await shelfOf(root);
+
+    const line = [...root.querySelectorAll("p.hint")].find(
+      (p) => p.textContent === "read2me 1.2.0",
+    );
+    expect(line).toBeDefined();
+    const shelf = root.querySelector(".shelf")!;
+    expect(shelf.compareDocumentPosition(line!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shelf.contains(line!)).toBe(false);
+  });
+
+  test("ohne gebaute Version heißt sie dev, und es geht keine Anfrage an GitHub", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v9.0.0");
+    const root = newRoot();
+    mount(root);
+
+    await shelfOf(root);
+    await settle();
+
+    expect(note(root)).toContain("read2me dev");
+    expect(note(root)).not.toContain("ist erschienen");
+    expect(server.github).toHaveLength(0);
+    expect(localStorage.getItem(UPDATE_KEY)).toBeNull();
+  });
+
+  test("die Anfrage trägt genau die Optionen aus der SPEC", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v1.2.0");
+    const root = newRoot();
+    mount(root);
+
+    await vi.waitFor(() => expect(server.github).toHaveLength(1));
+
+    expect(server.github[0]).toEqual({
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      headers: { Accept: "application/vnd.github+json" },
+    });
+  });
+
+  test("v1.3.0 bei eigener 1.2.0 zeigt den Hinweis mit Link in einem neuen Tab", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v1.3.0");
+    const root = newRoot();
+    mount(root);
+
+    await vi.waitFor(() => expect(note(root)).toContain("Version 1.3.0 ist erschienen."));
+
+    const link = buttonByText(root, "Was ist neu?") as HTMLAnchorElement;
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe(
+      "https://github.com/cooling75/read2me/releases/tag/v1.3.0",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(note(root)).not.toContain("Hauptversion");
+    // Version und Hinweis stehen beieinander, der Hinweis darunter.
+    const lines = [...root.querySelectorAll("p.hint")].map((p) => p.textContent);
+    expect(lines.slice(-2)).toEqual([
+      "read2me 1.2.0",
+      "Version 1.3.0 ist erschienen. Was ist neu?",
+    ]);
+  });
+
+  test("v2.0.0 zeigt zusätzlich den Zusatz zur Hauptversion", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v2.0.0");
+    const root = newRoot();
+    mount(root);
+
+    await vi.waitFor(() => expect(note(root)).toContain("Version 2.0.0 ist erschienen."));
+
+    expect(note(root)).toContain(
+      "Was ist neu? Neue Hauptversion: vor dem Update die Hinweise lesen.",
+    );
+    expect(buttonByText(root, "Was ist neu?")?.getAttribute("href")).toBe(
+      "https://github.com/cooling75/read2me/releases/tag/v2.0.0",
+    );
+  });
+
+  test.each([
+    ["gleiche Version", 200, { tag_name: "v1.2.0" }],
+    ["ältere Version", 200, { tag_name: "v1.1.0" }],
+    ["tag_name ohne v", 200, { tag_name: "1.3.0" }],
+    ["tag_name mit Zusatz", 200, { tag_name: "v1.3.0-rc1" }],
+    ["tag_name fehlt", 200, { name: "v1.3.0" }],
+    ["404", 404, { message: "Not Found" }],
+    ["Limit von GitHub", 403, { tag_name: "v1.3.0" }],
+    ["kaputtes JSON", 200, "{nicht json"],
+  ])("%s zeigt keinen Hinweis", async (_name, status, body) => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.latest.status = status;
+    server.latest.body = body;
+    const root = newRoot();
+    mount(root);
+
+    await vi.waitFor(() => expect(server.github).toHaveLength(1));
+    await settle();
+
+    expect(note(root)).toContain("read2me 1.2.0");
+    expect(note(root)).not.toContain("ist erschienen");
+    expect(buttonByText(root, "Was ist neu?")).toBeNull();
+  });
+
+  test("ein Netzfehler zeigt keinen Hinweis und die Seite bleibt bedienbar", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    installServer([book("b1", "Der Mond", 3)], true);
+    const stub = vi.mocked(fetch);
+    const before = stub.getMockImplementation()!;
+    stub.mockImplementation((path, init) =>
+      path === LATEST_RELEASE_API
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : before(path, init),
+    );
+    const root = newRoot();
+    mount(root);
+
+    await shelfOf(root);
+    await settle();
+
+    expect(note(root)).not.toContain("ist erschienen");
+    expect(buttonByText(root, "Sitzung starten")).not.toBeNull();
+    expect(stub.mock.calls.filter(([path]) => path === LATEST_RELEASE_API)).toHaveLength(1);
+  });
+
+  test.each(["<img src=x onerror=alert(1)>", "v1.3.0<img src=x onerror=alert(1)>"])(
+    "ein tag_name mit HTML (%s) erscheint nie als Element",
+    async (tag) => {
+      vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+      const server = installServer([book("b1", "Der Mond", 3)], true);
+      release(server, tag);
+      const root = newRoot();
+      mount(root);
+
+      await vi.waitFor(() => expect(server.github).toHaveLength(1));
+      await settle();
+
+      expect(root.querySelector('img[src="x"]')).toBeNull();
+      expect(root.querySelector("[onerror]")).toBeNull();
+      expect(note(root)).not.toContain("ist erschienen");
+    },
+  );
+
+  test("die Prüfung blockiert nichts: Bücher und Sitzung erscheinen vor der Antwort", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v1.3.0");
+    let answer!: () => void;
+    server.latest.gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const root = newRoot();
+    mount(root);
+
+    await vi.waitFor(() => expect(server.github).toHaveLength(1));
+    await shelfOf(root);
+    click(buttonByText(root, "Sitzung starten"));
+    await vi.waitFor(() => expect(note(root)).toContain(READER_URL));
+    expect(note(root)).toContain("read2me 1.2.0");
+    expect(note(root)).not.toContain("ist erschienen");
+
+    answer();
+
+    await vi.waitFor(() => expect(note(root)).toContain("Version 1.3.0 ist erschienen."));
+    expect(note(root)).toContain(READER_URL);
+  });
+
+  test("der Hinweis übersteht die Neuzeichnung der Seite", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v1.3.0");
+    const root = newRoot();
+    mount(root);
+    await vi.waitFor(() => expect(note(root)).toContain("Version 1.3.0 ist erschienen."));
+
+    click(buttonByText(root, "Sitzung starten"));
+    await vi.waitFor(() => expect(note(root)).toContain(READER_URL));
+    click(buttonByText(root, "Sitzung beenden"));
+    await vi.waitFor(() => expect(buttonByText(root, "Sitzung starten")).not.toBeNull());
+
+    expect(note(root).match(/Version 1\.3\.0 ist erschienen\./g)).toHaveLength(1);
+    expect(server.github).toHaveLength(1);
+  });
+
+  test("innerhalb von 24 Stunden keine zweite Anfrage, der Hinweis bleibt", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v1.3.0");
+    const first = newRoot();
+    mount(first);
+    await vi.waitFor(() => expect(note(first)).toContain("Version 1.3.0 ist erschienen."));
+
+    // Der Owner öffnet die Startseite erneut, etwa nach einem Besuch des Editors.
+    const second = newRoot();
+    mount(second);
+
+    await vi.waitFor(() => expect(note(second)).toContain("Version 1.3.0 ist erschienen."));
+    expect(server.github).toHaveLength(1);
+  });
+
+  test("nach einem Fehler folgt die nächste Anfrage erst nach 24 Stunden", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    const first = newRoot();
+    mount(first);
+    await vi.waitFor(() => expect(server.github).toHaveLength(1));
+    await settle();
+
+    release(server, "v1.3.0");
+    const second = newRoot();
+    mount(second);
+    await shelfOf(second);
+    await settle();
+    expect(server.github).toHaveLength(1);
+    expect(note(second)).not.toContain("ist erschienen");
+
+    const stored = JSON.parse(localStorage.getItem(UPDATE_KEY)!) as { at: number };
+    const aDayAgo = stored.at - CHECK_INTERVAL_MS;
+    localStorage.setItem(UPDATE_KEY, JSON.stringify({ at: aDayAgo, found: null }));
+    const third = newRoot();
+    mount(third);
+    await vi.waitFor(() => expect(note(third)).toContain("Version 1.3.0 ist erschienen."));
+    expect(server.github).toHaveLength(2);
+  });
+
+  test("ohne nutzbares localStorage geht keine Anfrage hinaus, die Version steht da", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    release(server, "v1.3.0");
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("gesperrt", "SecurityError");
+    });
+    const root = newRoot();
+    mount(root);
+
+    await shelfOf(root);
+    await settle();
+
+    expect(note(root)).toContain("read2me 1.2.0");
+    expect(note(root)).not.toContain("ist erschienen");
+    expect(server.github).toHaveLength(0);
   });
 });
 
