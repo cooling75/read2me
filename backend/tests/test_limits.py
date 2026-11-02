@@ -5,6 +5,7 @@ import asyncio
 import base64
 import io
 import ipaddress
+import itertools
 import json
 import logging
 import os
@@ -31,6 +32,7 @@ from starlette.types import Message, Receive, Scope, Send
 from app.config import get_settings
 from app.limits import (
     MAX_BODY_BYTES,
+    MAX_IMPORT_BODY_BYTES,
     MAX_UPLOAD_BODY_BYTES,
     BodyLimit,
     RateLimiter,
@@ -321,6 +323,33 @@ def test_body_exactly_at_the_limit_passes_and_one_more_byte_does_not(
     assert sent[0]["status"] == 200
 
     sent, _ = asyncio.run(_run_body_limit(method, path, body(limit + 1)))
+    assert sent[0]["status"] == 413
+
+
+def test_import_body_up_to_2_gib_passes_and_one_more_byte_answers_413() -> None:
+    # Immer dasselbe Stück von 1 MiB, damit der Test keine 2 GiB Speicher braucht.
+    chunk = b"x" * MiB
+
+    def body(extra: int) -> Iterator[bytes]:
+        yield from itertools.repeat(chunk, MAX_IMPORT_BODY_BYTES // MiB)
+        yield b"x" * extra
+
+    sent, _ = asyncio.run(_run_body_limit("POST", "/api/import", body(0)))
+    assert sent[0]["status"] == 200
+
+    sent, pulled = asyncio.run(_run_body_limit("POST", "/api/import", body(1)))
+    assert sent[0]["status"] == 413
+    assert (b"connection", b"close") in sent[0]["headers"]
+    assert pulled == MAX_IMPORT_BODY_BYTES + 1
+
+
+def test_import_body_over_1_mib_reaches_the_login_check(client: TestClient) -> None:
+    # Ohne die eigene Grenze bekäme das Einspielen nur 1 MiB wie jede andere Anfrage.
+    files = {"file": ("sicherung.zip", b"x" * (3 * MiB), "application/zip")}
+
+    assert client.post("/api/import", files=files).status_code == 404
+    # Die große Grenze gilt nur für POST.
+    sent, _ = asyncio.run(_run_body_limit("PUT", "/api/import", [b"x" * (MAX_BODY_BYTES + 1)]))
     assert sent[0]["status"] == 413
 
 

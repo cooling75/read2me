@@ -17,7 +17,19 @@ from typing import Any
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # Die einzigen Felder, die ein Logeintrag über `extra` ausgeben darf.
-FIELDS = ("session_id", "role", "method", "route", "status", "limit", "version")
+FIELDS = (
+    "session_id",
+    "role",
+    "method",
+    "route",
+    "status",
+    "limit",
+    "version",
+    # Der Eintrag `import`: nur Zahlen, nie Titel oder Namen aus dem Archiv.
+    "books",
+    "pages",
+    "removed",
+)
 
 KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 

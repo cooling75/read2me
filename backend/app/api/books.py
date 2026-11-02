@@ -1,22 +1,28 @@
 """Bücher, Seiten und Bildauslieferung für den Owner, dazu das Regal einer Sitzung.
 
 Buch und Bilder liefern auch an einen Sitzungstoken, für jedes Buch des Owners seiner Sitzung.
+Dazu die Sicherung der Bücher als ZIP; Format und Prüfung stehen in `app.archive`.
 """
 
 import logging
 import os
+import re
 import subprocess
 import threading
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, BinaryIO, Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session as DbSession
+from starlette.types import Receive, Scope, Send
 
-from app import images, invites, ocr
+from app import archive, images, invites, ocr
 from app import repository as repo
 from app.auth import BookOwnerId, Db, OwnerId, SessionAccess, not_found
 from app.config import get_settings
@@ -34,6 +40,9 @@ MAX_BOOK_BYTES = 200 * 1024 * 1024
 # Seiten und Dateien eines Buchs ändern sich nur unter dieser Sperre, damit Indizes
 # und Dateinamen auch bei gleichzeitigen Anfragen zueinander passen.
 _write_lock = threading.Lock()
+
+# Im Dateinamen eines exportierten Buchs werden diese Zeichen zu `_` (docs/SPEC.md).
+_UNSAFE_FILENAME = re.compile(r'[\x00-\x1f\x7f-\x9f/\\:*?"<>|]')
 
 
 class BookCreate(BaseModel):
@@ -76,6 +85,21 @@ class OcrOut(BaseModel):
     text: str
 
 
+class ImportOut(BaseModel):
+    books: list[BookOut]
+    removed: int
+
+
+class _TemporaryFileResponse(FileResponse):
+    """Liefert eine temporäre Datei aus und löscht sie danach, auch bei abgebrochener Verbindung."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            Path(self.path).unlink(missing_ok=True)
+
+
 def _book_out(book: Book) -> BookOut:
     # Gespeichert wird UTC ohne Zeitzone; ausgeliefert wird sie ausdrücklich.
     return BookOut(
@@ -109,6 +133,56 @@ def _file_size(upload: UploadFile) -> int:
     return size
 
 
+def _delete_book(db: DbSession, owner_id: str, book_id: str) -> bool:
+    """Löscht ein Buch samt Dateien und beendet seine Sitzungen. False, wenn es fehlt.
+
+    Der Aufrufer hält `_write_lock`.
+    """
+    # Vorher schließen: Danach weist die Prüfung jeden Token dieser Sitzungen ab.
+    for session in repo.list_open_sessions(db, owner_id, book_id):
+        invites.close_session(db, owner_id, session.id)
+    if not repo.delete_book(db, owner_id, book_id):
+        return False
+    images.delete_book_dir(images.book_dir(get_settings().data_dir, book_id))
+    return True
+
+
+def _export(db: DbSession, owner_id: str, books: Sequence[Book], now: datetime) -> Path:
+    settings = get_settings()
+    return archive.export(db, owner_id, books, settings.data_dir, settings.version, now)
+
+
+def _archive_response(path: Path, disposition: str) -> FileResponse:
+    return _TemporaryFileResponse(
+        path, media_type="application/zip", headers={"Content-Disposition": disposition}
+    )
+
+
+def _create_books(db: DbSession, owner_id: str, source: BinaryIO) -> list[Book]:
+    """Legt die Bücher eines Archivs an. Schlägt etwas fehl, entfernt es die schon angelegten."""
+    data_dir = get_settings().data_dir
+    created: list[Book] = []
+    try:
+        for imported in archive.read(source):
+            book = repo.create_book(db, owner_id, imported.title)
+            created.append(book)
+            directory = images.book_dir(data_dir, book.id)
+            for index, page in enumerate(imported.pages):
+                images.write_page(directory, index, page.image)
+            sizes = [NewPage(page.image.width, page.image.height) for page in imported.pages]
+            stored = repo.append_pages(db, owner_id, book.id, sizes) or []
+            for row, page in zip(stored, imported.pages, strict=True):
+                if page.text is not None or page.question is not None:
+                    repo.update_page_texts(db, owner_id, row.id, page.text, page.question)
+    except BaseException:
+        # Nach einem Datenbankfehler nimmt die Sitzung erst nach dem Zurückrollen wieder an.
+        db.rollback()
+        for book in created:
+            _delete_book(db, owner_id, book.id)
+        raise
+    return created
+
+
 @router.get("/api/books")
 def list_books(owner_id: OwnerId, db: Db) -> list[BookOut]:
     return [_book_out(book) for book in repo.list_books(db, owner_id)]
@@ -136,12 +210,64 @@ def get_book(book_id: str, owner_id: BookOwnerId, db: Db) -> BookWithPagesOut:
 @router.delete("/api/books/{book_id}", status_code=204)
 def delete_book(book_id: str, owner_id: OwnerId, db: Db) -> None:
     with _write_lock:
-        # Vorher schließen: Danach weist die Prüfung jeden Token dieser Sitzungen ab.
-        for session in repo.list_open_sessions(db, owner_id, book_id):
-            invites.close_session(db, owner_id, session.id)
-        if not repo.delete_book(db, owner_id, book_id):
+        if not _delete_book(db, owner_id, book_id):
             raise not_found()
-        images.delete_book_dir(images.book_dir(get_settings().data_dir, book_id))
+
+
+@router.get("/api/export")
+def export_books(owner_id: OwnerId, db: Db) -> FileResponse:
+    now = datetime.now(UTC)
+    # Unter der Sperre, damit Texte und Bilder eines Buchs zueinander passen.
+    with _write_lock:
+        path = _export(db, owner_id, repo.list_books(db, owner_id), now)
+    return _archive_response(path, f'attachment; filename="read2me-buecher-{now:%Y-%m-%d}.zip"')
+
+
+@router.get("/api/books/{book_id}/export")
+def export_book(book_id: str, owner_id: OwnerId, db: Db) -> FileResponse:
+    now = datetime.now(UTC)
+    with _write_lock:
+        book = repo.get_book(db, owner_id, book_id)
+        if book is None:
+            raise not_found()
+        path = _export(db, owner_id, [book], now)
+    filename = quote(_UNSAFE_FILENAME.sub("_", book.title) + ".zip", safe="")
+    return _archive_response(
+        path, f"attachment; filename=\"read2me-buch.zip\"; filename*=UTF-8''{filename}"
+    )
+
+
+@router.post("/api/import", status_code=201)
+def import_books(
+    file: Annotated[UploadFile, File()],
+    owner_id: OwnerId,
+    db: Db,
+    replace: Annotated[Literal["true", "false"], Form()] = "false",
+) -> ImportOut:
+    # Starlette hat den Upload schon in eine temporäre Datei gelegt; sie wird nie ausgepackt.
+    with _write_lock:
+        previous = [book.id for book in repo.list_books(db, owner_id)]
+        try:
+            created = _create_books(db, owner_id, file.file)
+        except archive.InvalidArchive as exc:
+            raise _validation_error(("body", "file"), str(exc)) from exc
+        except archive.ArchiveTooLarge as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        # Erst einspielen, dann löschen: Scheitert das Einspielen, ist nichts gelöscht.
+        removed = 0
+        if replace == "true":
+            removed = sum(_delete_book(db, owner_id, book_id) for book_id in previous)
+        books = [_book_out(book) for book in created]
+    logger.info(
+        "import",
+        extra={
+            "event": "import",
+            "books": len(books),
+            "pages": sum(book.page_count for book in books),
+            "removed": removed,
+        },
+    )
+    return ImportOut(books=books, removed=removed)
 
 
 @router.post("/api/books/{book_id}/pages", status_code=201)

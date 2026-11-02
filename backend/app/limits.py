@@ -24,9 +24,11 @@ WINDOW_SECONDS = 60
 
 # Obergrenzen für den Body nach docs/SPEC.md
 MAX_UPLOAD_BODY_BYTES = 50 * 1024 * 1024
+MAX_IMPORT_BODY_BYTES = 2 * 1024 * 1024 * 1024
 MAX_BODY_BYTES = 1024 * 1024
 
 UPLOAD_PATH = re.compile(r"/api/books/[^/]+/pages")
+IMPORT_PATH = re.compile(r"/api/import")
 
 WEBSOCKET = "WEBSOCKET"
 
@@ -142,6 +144,16 @@ async def _deny_websocket(scope: Scope, receive: Receive, send: Send) -> None:
         await send({"type": "websocket.close"})
 
 
+def _body_limit(scope: Scope) -> tuple[str, int]:
+    """Name und Obergrenze für den Body dieser Anfrage."""
+    if scope["method"] == "POST":
+        if UPLOAD_PATH.fullmatch(scope["path"]):
+            return "upload", MAX_UPLOAD_BODY_BYTES
+        if IMPORT_PATH.fullmatch(scope["path"]):
+            return "import", MAX_IMPORT_BODY_BYTES
+    return "body", MAX_BODY_BYTES
+
+
 class BodyLimit:
     """Bricht eine Anfrage mit 413 ab, sobald ihr Body die Obergrenze überschreitet.
 
@@ -158,8 +170,7 @@ class BodyLimit:
             await self.app(scope, receive, send)
             return
 
-        is_upload = scope["method"] == "POST" and UPLOAD_PATH.fullmatch(scope["path"])
-        name, limit = ("upload", MAX_UPLOAD_BODY_BYTES) if is_upload else ("body", MAX_BODY_BYTES)
+        name, limit = _body_limit(scope)
         received = 0
         started = False
         rejected = False
