@@ -523,13 +523,14 @@ function buildView(
     actions.point({ x, y });
   });
 
+  const textArea = h("section", { class: "text" }, text, ask, nextBook);
   root.replaceChildren(
     h(
       "main",
       { class: "reader" },
       h("header", { class: "bar" }, h("span", { class: "title" }, book.title), shelfButton, pill),
       art,
-      h("section", { class: "text" }, text, ask, nextBook),
+      textArea,
       h("footer", { class: "controls" }, previous, counter, next),
       shelf.element,
       hint,
@@ -537,6 +538,7 @@ function buildView(
   );
 
   const render = (index: number) => {
+    const turned = index !== current;
     setPage(index);
     const page = pages[index];
     text.textContent = page.text ?? "";
@@ -547,6 +549,10 @@ function buildView(
     previous.disabled = index === 0;
     next.disabled = index === pages.length - 1;
     nextBook.hidden = index !== pages.length - 1;
+    // Eine neue Seite beginnt oben; ein state mit derselben Seite lässt die Position stehen (AP-29).
+    if (turned) {
+      textArea.scrollTop = 0;
+    }
   };
   render(0);
 

@@ -330,6 +330,79 @@ describe("Vorleser", () => {
   });
 });
 
+describe("Umblättern", () => {
+  /** Hält die Scrollposition in einer Variable, weil jsdom kein Layout rechnet. */
+  const scrolled = (element: HTMLElement, position: number): HTMLElement => {
+    let value = position;
+    Object.defineProperty(element, "scrollTop", {
+      configurable: true,
+      get: () => value,
+      set: (next: number) => {
+        value = next;
+      },
+    });
+    return element;
+  };
+  const key = (name: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key: name }));
+
+  const turns: [string, (root: HTMLElement) => void, number][] = [
+    ["Weiter", (root) => root.querySelector<HTMLButtonElement>(".turn.next")!.click(), 2],
+    ["Zurück", (root) => root.querySelector<HTMLButtonElement>(".turn:not(.next)")!.click(), 0],
+    ["Pfeiltaste rechts", () => key("ArrowRight"), 2],
+    ["Pfeiltaste links", () => key("ArrowLeft"), 0],
+    ["Leertaste", () => key(" "), 2],
+  ];
+
+  test.each(turns)("%s: die neue Seite beginnt oben", async (_name, turn, target) => {
+    const { root } = await start("reader");
+    connect(1);
+    const text = scrolled(root.querySelector<HTMLElement>(".text")!, 120);
+    turn(root);
+    expect(socket().sent.at(-1)).toEqual({ type: "turn", page: target });
+    state("b1", false, target);
+    expect(text.scrollTop).toBe(0);
+  });
+
+  test("ein state mit anderer Seite, etwa nach dem Neuverbinden, setzt den Textbereich nach oben", async () => {
+    const { root } = await start("reader");
+    connect(1);
+    const text = scrolled(root.querySelector<HTMLElement>(".text")!, 120);
+    socket().drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    socket().open();
+    state("b1", false, 2);
+    expect(root.querySelector(".story")!.textContent).toBe("Text 2");
+    expect(text.scrollTop).toBe(0);
+  });
+
+  test("nach dem Wechsel zu einem anderen Buch aus dem Regal steht der Textbereich oben", async () => {
+    const { root } = await start("reader");
+    connect(1);
+    const old = scrolled(root.querySelector<HTMLElement>(".text")!, 120);
+    state("b2", false, 1);
+    await settle();
+    const text = root.querySelector<HTMLElement>(".text")!;
+    expect(text).not.toBe(old);
+    expect(root.querySelector(".story")!.textContent).toBe("Text 1");
+    expect(text.scrollTop).toBe(0);
+  });
+
+  test("ein state mit derselben Seite, wave, point und wish ändern die Scrollposition nicht", async () => {
+    const { root } = await start("reader");
+    connect(1);
+    const text = scrolled(root.querySelector<HTMLElement>(".text")!, 120);
+    state("b1", false, 1);
+    socket().receive({ type: "wave" });
+    socket().receive({ type: "point", x: 0.5, y: 0.5 });
+    state("b1", true, 1);
+    await settle();
+    socket().receive({ type: "wish", book_id: "b2" });
+    state("b1", false, 1);
+    expect(root.querySelector(".story")!.textContent).toBe("Text 1");
+    expect(text.scrollTop).toBe(120);
+  });
+});
+
 describe("Kind", () => {
   test("enthält kein Bedienelement außer Beenden", async () => {
     const { root } = await start("listener");
