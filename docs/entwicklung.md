@@ -42,6 +42,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-27](ap/AP-27-sicherung-server.md) | Sicherung der Bücher: Server | erledigt (`be56fcf`, Nacharbeit `24c5b4c`); gegen einen Container geprüft: Export, Dateinamen, Einspielen mit und ohne Ersetzen, Log nur mit Zahlen. Die Nacharbeit prüft die Anmeldung vor dem Upload: vorher nahm der Server ohne Anmeldung bis zu 2 GiB an, jetzt 404 ohne ein Byte |
 | [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | offen |
 | [AP-29](ap/AP-29-umblaettern-oben.md) | Nach dem Umblättern oben weiterlesen | erledigt (`f15ba3c`); von der Sitzung in Chromium bei 375 Pixeln geprüft |
+| [AP-30](ap/AP-30-pdf-nur-bilder.md) | PDF: nur die Bilder zeigen | offen |
 
 ## Releases
 
@@ -126,7 +127,7 @@ AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬
                        │          │          └── AP-9 ── AP-17 ── AP-18 ── AP-29
                        │          └── AP-11 ──┬── AP-3 ──┬── AP-6
                        │                      │          └── AP-15 ──┬── AP-14
-                       │                      │                      └── AP-24
+                       │                      │                      └── AP-24 ── AP-30
                        │                      └── AP-13 ── AP-23 ── AP-25
                        └── AP-7 ──┬── AP-10
                                   └── AP-12 ── AP-16 ── AP-26 ── AP-27 ── AP-28
@@ -148,6 +149,7 @@ anderen Absatz.
 AP-26 braucht außerdem AP-8, AP-11 und AP-20, alle erledigt.
 AP-27 braucht AP-2, AP-8 und AP-26; AP-28 folgt nach AP-27.
 AP-29 ändert nur `read.ts` und läuft parallel zu AP-27 und AP-28.
+AP-30 ändert `lib/pdf.ts` und `import.ts` und läuft parallel zu AP-28.
 
 ## Wegweiser
 

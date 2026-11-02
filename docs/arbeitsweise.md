@@ -33,7 +33,7 @@ committetem Code.
 | AP-0, AP-7, AP-10, AP-12, AP-19, AP-20, AP-21, AP-25, AP-29 | günstig | feste Spezifikation, gerader Code |
 | AP-1 | mittel | Datenschicht mit dem `owner_id`-Filter für alle Folgepakete |
 | AP-3, AP-6, AP-11, AP-18, AP-23 | mittel | Oberflächen, viele kleine Entscheidungen |
-| AP-14, AP-15, AP-24 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
+| AP-14, AP-15, AP-24, AP-30 | mittel | Oberflächen mit fremden Eingaben: Links, Manifeste, PDFs |
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
 | AP-26 | mittel | Image, Release-Kette, Server und der einzige Abruf nach außen |

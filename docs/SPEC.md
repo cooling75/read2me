@@ -320,6 +320,24 @@ unverändert; einen eigenen Endpunkt gibt es nicht.
   Hochladen wird er über `PATCH /api/pages/{page_id}` gespeichert, `question`
   ist dabei `null`. Schlägt das fehl, bleibt das Buch bestehen, und die Seite
   meldet, dass Texte fehlen.
+- „Nur die Bilder zeigen“ (AP-30): eine Checkbox, nicht vorausgewählt. Sie
+  erscheint, sobald eine Seite des PDFs eine Illustration hat; die Suche endet
+  bei der ersten solchen Seite.
+  - Illustration einer Seite ist unter den Bildern aus `getOperatorList()`
+    (`paintImageXObject`, `paintInlineImageXObject`; nicht
+    `paintImageMaskXObject`) das mit der größten Fläche, gemessen an seinem
+    Rechteck unter der aktuellen Transformation und auf die Seite begrenzt.
+    Sie zählt nur ab 5 % der Seitenfläche; darunter liegen Logos und
+    Verzierungen.
+  - Ist die Checkbox gewählt, wird von einer Seite mit Illustration nur dieses
+    Rechteck gerendert, so breit wie das eingebettete Bild in Pixeln, höchstens
+    1920 Pixel, als JPEG mit Qualität 0,9.
+  - Eine Seite ohne Illustration zeigt das Bild der letzten Seite davor, die
+    eine hatte, innerhalb des gewählten Bereichs. Gibt es davor keine, wird die
+    Seite ganz gerendert wie ohne Checkbox.
+  - Jede Seite des PDFs bleibt eine Seite in read2me, mit ihrem eigenen Text
+    nach den Regeln oben. Im Editor lassen sich die Seiten wie immer
+    zuschneiden, drehen und entfernen.
 - Titelvorschlag (AP-24): Nach dem Öffnen schlägt die Seite einen Titel vor.
   Es gilt die erste der drei Quellen, die einen brauchbaren Titel liefert:
   1. Die größte Schrift auf Seite 1 des PDFs, unabhängig vom gewählten
@@ -422,7 +440,7 @@ ohne Namen aus dem Archiv.
 | Adresse | Seite | Paket |
 | --- | --- | --- |
 | `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen, Sicherung | AP-11, AP-26, AP-28 |
-| `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15, AP-24 |
+| `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15, AP-24, AP-30 |
 | `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung, Export | AP-11, AP-13, AP-23, AP-25, AP-28 |
 | `/invite/{token}` | Leseansicht mit Regal | AP-6, AP-18 |
 
