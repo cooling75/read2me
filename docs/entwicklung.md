@@ -38,7 +38,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-23](ap/AP-23-kopfzeilen.md) | Kopfzeilen entfernen | erledigt (`4aaaa80`); in Chromium gegen einen Container bei 375 Pixeln geprüft: Kopfzeile in drei Schreibweisen gefunden, eine Seite mit getipptem Text übersprungen, Mitmach-Frage blieb |
 | [AP-24](ap/AP-24-pdf-titel.md) | Titel aus dem PDF vorschlagen | erledigt (`d4e56b1`); in Chromium gegen einen Container mit zwei PDFs von einfachvorlesen.de und einem ohne Textebene geprüft: größte Schrift, Ersatz des unveränderten Vorschlags, Dateiname, getippter Titel bleibt; kein Abruf an fremde Server |
 | [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | erledigt (`084de7e`); in Chromium bei 375 Pixeln geprüft: Knopf 44 Pixel hoch, Tippen öffnet das Feld mit Fokus und ohne Anfrage, Frage nach dem Neuladen im Feld |
-| [AP-26](ap/AP-26-version.md) | Version anzeigen und auf neue hinweisen | offen |
+| [AP-26](ap/AP-26-version.md) | Version anzeigen und auf neue hinweisen | erledigt (`ad079e8`); Sitzung endete vor dem Commit, im Review abgeschlossen. Browsertest bei 375 Pixeln mit nachgestellter Antwort von GitHub (Sitzung); Bundles von `dev` und `1.2.0` und die Antwort von GitHub (CORS, 404 beim privaten Repo) im Review geprüft. Der echte Hinweis zeigt sich erst mit öffentlichem Repo |
 
 ## Releases
 
