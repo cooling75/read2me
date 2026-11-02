@@ -426,6 +426,60 @@ def test_import_with_replace_leaves_only_the_imported_books_and_ends_their_sessi
     assert client.get("/api/invite", headers=reader_auth).status_code == 404
 
 
+def _receive_count(app_headers: list[tuple[bytes, bytes]]) -> tuple[int, int]:
+    """Schickt einen großen Upload direkt über ASGI und zählt, wie oft die Anwendung liest.
+
+    Der TestClient liest den ganzen Body, bevor die Anwendung ihn sieht. Ob sie ihn ohne
+    Anmeldung liest, zeigt nur der direkte Aufruf.
+    """
+    chunk = b"x" * (1024 * 1024)
+    calls = 0
+
+    async def receive() -> Message:
+        nonlocal calls
+        calls += 1
+        return {"type": "http.request", "body": chunk, "more_body": calls < 64}
+
+    status = 0
+
+    async def send(message: Message) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/import",
+        "raw_path": b"/api/import",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"testserver"),
+            (b"content-type", b"multipart/form-data; boundary=grenze"),
+            *app_headers,
+        ],
+        "client": ("127.0.0.1", 50000),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(app(scope, receive, send))
+    return status, calls
+
+
+def test_import_without_login_answers_404_before_reading_the_body(client: TestClient) -> None:
+    # Sonst legt jeder ohne Anmeldung bis zu 2 GiB auf die Platte, bevor 404 kommt.
+    status, calls = _receive_count([])
+    assert (status, calls) == (404, 0)
+
+    # Gegenprobe: Mit Anmeldung liest die Anwendung den Body.
+    status, calls = _receive_count([(b"authorization", AUTH["Authorization"].encode())])
+    assert calls > 0
+    assert status != 404
+
+
 @pytest.mark.parametrize("value", ["yes", "True", "1", "on"])
 def test_replace_accepts_only_true_or_false(client: TestClient, data_dir: Path, value: str) -> None:
     _create_book(client, "Schon da", [_image()])

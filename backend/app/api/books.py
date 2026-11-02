@@ -12,14 +12,17 @@ import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, BinaryIO, Literal
+from typing import Annotated, BinaryIO
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import Engine
 from sqlmodel import Session as DbSession
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.types import Receive, Scope, Send
 
 from app import archive, images, invites, ocr
@@ -238,24 +241,36 @@ def export_book(book_id: str, owner_id: OwnerId, db: Db) -> FileResponse:
 
 
 @router.post("/api/import", status_code=201)
-def import_books(
-    file: Annotated[UploadFile, File()],
-    owner_id: OwnerId,
-    db: Db,
-    replace: Annotated[Literal["true", "false"], Form()] = "false",
-) -> ImportOut:
-    # Starlette hat den Upload schon in eine temporäre Datei gelegt; sie wird nie ausgepackt.
-    with _write_lock:
+async def import_books(request: Request, owner_id: OwnerId) -> ImportOut:
+    # Keine Parameter aus dem Body: Nur so prüft FastAPI die Anmeldung, bevor es den Body
+    # liest. Ohne Anmeldung kommt 404, und vom Upload wird nichts angenommen (docs/SPEC.md).
+    async with request.form() as form:
+        upload = form.get("file")
+        if not isinstance(upload, StarletteUploadFile):
+            raise _validation_error(("body", "file"), "Field required")
+        # Ein leeres Feld gilt wie bei Form() als nicht gesendet.
+        replace = form.get("replace") or "false"
+        if replace not in ("true", "false"):
+            raise _validation_error(("body", "replace"), "Input should be 'true' or 'false'")
+        # Die Arbeit selbst blockiert; sie läuft wie jeder synchrone Endpunkt im Threadpool.
+        return await run_in_threadpool(
+            _import_books, request.app.state.engine, owner_id, upload.file, replace == "true"
+        )
+
+
+def _import_books(engine: Engine, owner_id: str, source: BinaryIO, replace: bool) -> ImportOut:
+    # Starlette hat den Upload in eine temporäre Datei gelegt; sie wird nie ausgepackt.
+    with DbSession(engine) as db, _write_lock:
         previous = [book.id for book in repo.list_books(db, owner_id)]
         try:
-            created = _create_books(db, owner_id, file.file)
+            created = _create_books(db, owner_id, source)
         except archive.InvalidArchive as exc:
             raise _validation_error(("body", "file"), str(exc)) from exc
         except archive.ArchiveTooLarge as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
         # Erst einspielen, dann löschen: Scheitert das Einspielen, ist nichts gelöscht.
         removed = 0
-        if replace == "true":
+        if replace:
             removed = sum(_delete_book(db, owner_id, book_id) for book_id in previous)
         books = [_book_out(book) for book in created]
     logger.info(
