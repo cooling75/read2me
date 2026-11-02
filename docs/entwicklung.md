@@ -39,9 +39,9 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-24](ap/AP-24-pdf-titel.md) | Titel aus dem PDF vorschlagen | erledigt (`d4e56b1`); in Chromium gegen einen Container mit zwei PDFs von einfachvorlesen.de und einem ohne Textebene geprüft: größte Schrift, Ersatz des unveränderten Vorschlags, Dateiname, getippter Titel bleibt; kein Abruf an fremde Server |
 | [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | erledigt (`084de7e`); in Chromium bei 375 Pixeln geprüft: Knopf 44 Pixel hoch, Tippen öffnet das Feld mit Fokus und ohne Anfrage, Frage nach dem Neuladen im Feld |
 | [AP-26](ap/AP-26-version.md) | Version anzeigen und auf neue hinweisen | erledigt (`ad079e8`); Sitzung endete vor dem Commit, im Review abgeschlossen. Browsertest bei 375 Pixeln mit nachgestellter Antwort von GitHub (Sitzung); Bundles von `dev` und `1.2.0` und die Antwort von GitHub (CORS, 404 beim privaten Repo) im Review geprüft. Der echte Hinweis zeigt sich erst mit öffentlichem Repo |
-| [AP-27](ap/AP-27-sicherung-server.md) | Sicherung der Bücher: Server | offen |
+| [AP-27](ap/AP-27-sicherung-server.md) | Sicherung der Bücher: Server | erledigt (`be56fcf`, Nacharbeit `24c5b4c`); gegen einen Container geprüft: Export, Dateinamen, Einspielen mit und ohne Ersetzen, Log nur mit Zahlen. Die Nacharbeit prüft die Anmeldung vor dem Upload: vorher nahm der Server ohne Anmeldung bis zu 2 GiB an, jetzt 404 ohne ein Byte |
 | [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | offen |
-| [AP-29](ap/AP-29-umblaettern-oben.md) | Nach dem Umblättern oben weiterlesen | offen |
+| [AP-29](ap/AP-29-umblaettern-oben.md) | Nach dem Umblättern oben weiterlesen | erledigt (`f15ba3c`); von der Sitzung in Chromium bei 375 Pixeln geprüft |
 
 ## Releases
 
@@ -76,6 +76,16 @@ Ideen, die noch kein Paket haben:
   gemeinsame Bundle auch die Owner-Seiten trifft. AP-25 verlässt sich darauf.
   Abhilfe: dieselbe Regel in `home.css`, damit die Owner-Seiten nicht von den
   Stilen der Leseansicht abhängen. Gefunden von der Sitzung zu AP-25.
+- **Upload von Seiten vor der Anmeldung:** `POST /api/books/{book_id}/pages`
+  nimmt wie früher `POST /api/import` den Body an, bevor es die Anmeldung
+  prüft, bis 50 MiB je Anfrage (SPEC, Grenze des Bodys). Dieselbe Abhilfe wie
+  in der Nacharbeit zu AP-27: keine Parameter aus dem Body, das Formular erst
+  nach der Anmeldung lesen.
+- **Zahl der Einträge beim Einspielen:** `zipfile` liest das ganze
+  Inhaltsverzeichnis in den Speicher. Ein präpariertes Archiv mit Millionen
+  Einträgen kostet viel Speicher. Seit der Nacharbeit zu AP-27 kann das nur
+  der angemeldete Owner. Abhilfe: die Zahl aus dem Ende des Archivs lesen
+  und über einer Grenze abweisen. Gefunden von der Sitzung zu AP-27.
 - **Links zu beliebigen PDFs:** bewusst nicht. Der Browser darf fremde Dateien
   meist nicht lesen (CORS), und ein Abruf durch den Server würde ihn Adressen im
   Heimnetz erreichen lassen. Entschieden am 10. Oktober 2026: Der Server lädt
