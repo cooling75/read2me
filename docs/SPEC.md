@@ -183,6 +183,9 @@ Alle unter `/api`, außer den letzten vier.
 | POST | /api/sessions/{session_id}/close | owner | Sitzung beenden |
 | GET | /api/invite | Sitzungstoken | liefert `{"session_id", "book_id", "role"}` |
 | GET | /api/shelf | Sitzungstoken | Regal: alle Bücher des Owners der Sitzung mit mindestens einer Seite |
+| GET | /api/export | owner | alle Bücher als ZIP (siehe Sicherung der Bücher) |
+| GET | /api/books/{book_id}/export | owner | ein Buch als ZIP |
+| POST | /api/import | owner | multipart, Feld `file` (ZIP), Feld `replace` (`true` oder `false`, Standard `false`) |
 | POST | /api/login | keine | Body `{"token": str}`, setzt das Owner-Cookie, 204 |
 | POST | /api/logout | keine | löscht das Owner-Cookie, 204 |
 | GET | /health | keine | `{"status": "ok"}` inkl. Datenbankprüfung; im Fehlerfall 503 mit `{"status": "error"}`, ohne Details |
@@ -214,7 +217,8 @@ Obergrenzen: 60 Seiten je Buch, 15 MiB je Bild, 200 MiB je Buch
 im Verzeichnis des Buchs.
 
 Der Body einer Anfrage ist höchstens 50 MiB groß bei
-`POST /api/books/{book_id}/pages`, sonst höchstens 1 MiB. Gezählt werden die
+`POST /api/books/{book_id}/pages`, höchstens 2 GiB bei `POST /api/import`,
+sonst höchstens 1 MiB. Gezählt werden die
 tatsächlich gelesenen Bytes; darüber bricht der Server mit 413 ab. Diese
 Grenze gilt auch ohne Anmeldung, denn FastAPI liest den Body vor der
 Anmeldeprüfung. Ein Upload trägt damit höchstens drei Bilder in voller Größe.
@@ -235,6 +239,9 @@ Anmeldeprüfung. Ein Upload trägt damit höchstens drei Bilder in voller Größ
 | POST /api/sessions/{session_id}/close | 204 | leer |
 | GET /api/invite | 200 | `{"session_id", "book_id", "role"}`, `book_id` ist das aktuelle Buch |
 | GET /api/shelf | 200 | Liste von Büchern, sortiert wie `GET /api/books` |
+| GET /api/export | 200 | ZIP, `Content-Type: application/zip` |
+| GET /api/books/{book_id}/export | 200 | ZIP, `Content-Type: application/zip` |
+| POST /api/import | 201 | `{"books": [Buch, ...], "removed": int}` |
 | POST /api/login | 204 | leer, setzt das Cookie |
 | POST /api/logout | 204 | leer, löscht das Cookie |
 
@@ -340,13 +347,79 @@ gewählten Seiten), wird ganz übernommen. Sonst gibt man einen Bereich „Seite
 von … bis …“ an, der höchstens so viele Seiten umfasst; vorbelegt ist er ab
 Seite 1. Gezählt wird ab 1 in der Reihenfolge des Werks.
 
+## Sicherung der Bücher
+
+Der Owner lädt seine Bücher als ZIP-Datei herunter und spielt sie wieder ein,
+auch in eine andere Instanz (AP-27, AP-28). Gesichert werden Bücher mit
+Seiten, Vorlesetexten und Mitmach-Fragen, nicht Sitzungen, Links und
+Ereignisse. Die ganze Instanz sichern weiter `scripts/backup.sh` und
+`scripts/restore.sh`.
+
+**Format 1.**
+
+```
+read2me.json            {"format": 1, "version": "1.3.0", "exported_at": "2026-11-02T20:00:00Z"}
+books/{n}/book.json     {"title": str, "pages": [{"text": str|null, "question": str|null}, ...]}
+books/{n}/{i}.webp      Seite i, Kopie von {index}_1920.webp
+```
+
+- `{n}` zählt die Bücher ab 1 in der Reihenfolge von `GET /api/books`, `{i}`
+  die Seiten ab 0 wie `index`; beide ohne führende Nullen. Der `i`-te Eintrag
+  von `pages` gehört zu `{i}.webp`.
+- Bilder stehen unkomprimiert im Archiv (`ZIP_STORED`), JSON komprimiert.
+- Jede spätere Version spielt Format 1 ein. Ein neues Format bekommt eine neue
+  Nummer.
+
+**Herunterladen.** `GET /api/export` liefert alle Bücher des Owners, auch
+solche ohne Seiten, `GET /api/books/{book_id}/export` eines; ein fremdes oder
+unbekanntes Buch ergibt 404. Das Archiv entsteht in einer temporären Datei,
+nie ganz im Speicher. `Content-Disposition: attachment` mit dem Dateinamen
+`read2me-buecher-{YYYY-MM-DD}.zip` (Datum in UTC) für alle und, für ein Buch,
+`filename="read2me-buch.zip"` und `filename*=UTF-8''{Titel}.zip` mit dem
+prozentkodierten Titel, in dem Steuerzeichen und `/ \ : * ? " < > |` zu `_`
+werden.
+
+**Einspielen.** `POST /api/import` liest die Datei in eine temporäre Datei,
+nie ganz in den Speicher, und prüft vor dem Schreiben alles:
+
+- Ein lesbares ZIP mit `read2me.json` und `"format": 1`; andere Felder dort
+  zählen nicht. Mindestens ein Buch.
+- Bücher sind die Einträge `books/{n}/book.json` mit einer ganzen Zahl `{n}`
+  ab 1 ohne führende Nullen; sie werden in der Reihenfolge von `{n}`
+  angelegt. Andere Einträge werden ignoriert, auch solche, die ein
+  Betriebssystem beim Packen ergänzt. Kein Eintrag wird unter seinem Namen
+  ins Dateisystem geschrieben.
+- Höchstens 500 Bücher. Je Buch ein Titel mit 1 bis 200 Zeichen, höchstens
+  60 Seiten, je Seite `text` und `question` als Zeichenkette oder `null`.
+- Ausgepackt höchstens 1 MiB je JSON-Eintrag, 15 MiB je Bild und 4 GiB
+  insgesamt. Gezählt werden die gelesenen Bytes, nicht die Angaben im
+  Archiv.
+- Jedes Bild durchläuft dieselbe Umrechnung wie beim Hochladen; danach gilt
+  die Grenze von 200 MiB je Buch.
+
+Alles oder nichts: Ist etwas ungültig, antwortet der Server mit 422, bei
+überschrittenen Grenzen mit 413, und es bleibt kein Buch und keine Datei des
+Einspielens zurück. Die Meldung nennt die Nummer `{n}` des Buchs, nie seinen
+Titel.
+
+Neue Bücher bekommen neue Kennungen. Mit `replace=true` löscht der Server
+danach alle Bücher, die der Owner vor dem Einspielen hatte, wie
+`DELETE /api/books/{book_id}`; deren Sitzungen enden. Erst einspielen, dann
+löschen: Scheitert das Einspielen, ist nichts gelöscht. `removed` nennt die
+Zahl der gelöschten Bücher, ohne `replace` ist sie 0.
+
+Das Einspielen hält dieselbe Sperre wie `POST /api/books/{book_id}/pages`;
+andere Uploads warten so lange. Ins Log kommt ein Eintrag
+`{"event": "import", "books": …, "pages": …, "removed": …}`, ohne Titel und
+ohne Namen aus dem Archiv.
+
 ## Frontend-Adressen
 
 | Adresse | Seite | Paket |
 | --- | --- | --- |
-| `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen | AP-11 |
+| `/` | Startseite des Owners: Anmeldung, Buchliste, Sitzungen, Sicherung | AP-11, AP-26, AP-28 |
 | `/#/import` | Buch importieren, aus Fotos oder einem PDF | AP-3, AP-15, AP-24 |
-| `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung | AP-11, AP-13, AP-23, AP-25 |
+| `/#/books/{book_id}` | Texte und Fragen je Seite, Texterkennung, Export | AP-11, AP-13, AP-23, AP-25, AP-28 |
 | `/invite/{token}` | Leseansicht mit Regal | AP-6, AP-18 |
 
 Die Seiten des Owners verwenden Hash-Adressen. Der Teil nach `#` erreicht den

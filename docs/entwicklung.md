@@ -39,6 +39,8 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-24](ap/AP-24-pdf-titel.md) | Titel aus dem PDF vorschlagen | erledigt (`d4e56b1`); in Chromium gegen einen Container mit zwei PDFs von einfachvorlesen.de und einem ohne Textebene geprüft: größte Schrift, Ersatz des unveränderten Vorschlags, Dateiname, getippter Titel bleibt; kein Abruf an fremde Server |
 | [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | erledigt (`084de7e`); in Chromium bei 375 Pixeln geprüft: Knopf 44 Pixel hoch, Tippen öffnet das Feld mit Fokus und ohne Anfrage, Frage nach dem Neuladen im Feld |
 | [AP-26](ap/AP-26-version.md) | Version anzeigen und auf neue hinweisen | erledigt (`ad079e8`); Sitzung endete vor dem Commit, im Review abgeschlossen. Browsertest bei 375 Pixeln mit nachgestellter Antwort von GitHub (Sitzung); Bundles von `dev` und `1.2.0` und die Antwort von GitHub (CORS, 404 beim privaten Repo) im Review geprüft. Der echte Hinweis zeigt sich erst mit öffentlichem Repo |
+| [AP-27](ap/AP-27-sicherung-server.md) | Sicherung der Bücher: Server | offen |
+| [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | offen |
 
 ## Releases
 
@@ -116,7 +118,7 @@ AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬
                        │                      │                      └── AP-24
                        │                      └── AP-13 ── AP-23 ── AP-25
                        └── AP-7 ──┬── AP-10
-                                  └── AP-12 ── AP-16 ── AP-26
+                                  └── AP-12 ── AP-16 ── AP-26 ── AP-27 ── AP-28
 ```
 
 AP-6 braucht AP-3 und AP-4. AP-8 braucht AP-4 und AP-7. AP-13 braucht
@@ -133,6 +135,7 @@ Merge.
 AP-24 kann sofort starten; es teilt mit AP-23 nur `README.md`, in einem
 anderen Absatz.
 AP-26 braucht außerdem AP-8, AP-11 und AP-20, alle erledigt.
+AP-27 braucht AP-2, AP-8 und AP-26; AP-28 folgt nach AP-27.
 
 ## Wegweiser
 

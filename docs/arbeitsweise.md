@@ -37,10 +37,12 @@ committetem Code.
 | AP-8, AP-9 | mittel | Eingriffe quer durch laufenden Code: Middleware, Puffer, Nebenläufigkeit |
 | AP-13 | mittel | Endpunkt mit externem Programm, Oberfläche, Image und CI |
 | AP-26 | mittel | Image, Release-Kette, Server und der einzige Abruf nach außen |
+| AP-28 | mittel | Oberfläche mit Upload, Rückfrage und Fehlern |
 | AP-22 | mittel | Test gegen einen echten Container, Prüfung der Logs, CI |
 | AP-2, AP-4, AP-5 | stark | Protokoll und Sicherheitsgrenzen |
 | AP-16 | stark | Datenbank beim Start, Release-Pipeline; ein Fehler kostet Daten |
 | AP-17 | stark | Sync-Protokoll und Zugriff mit Sitzungstoken |
+| AP-27 | stark | fremde ZIP-Dateien, alles oder nichts, Löschen beim Ersetzen |
 
 Umschalten mit `/model` in der laufenden Sitzung.
 
@@ -104,3 +106,6 @@ am 31. Oktober 2026 dazu. AP-24 läuft parallel zu den übrigen; AP-25 ändert
 
 AP-26 (Version anzeigen und auf neue hinweisen) kam am 1. November 2026 dazu
 und hängt nur von erledigten Paketen ab.
+
+AP-27 und AP-28 (Sicherung der Bücher) kamen am 2. November 2026 dazu. AP-28
+folgt nach AP-27, wie AP-18 nach AP-17.
