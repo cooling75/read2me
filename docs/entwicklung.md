@@ -41,6 +41,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-26](ap/AP-26-version.md) | Version anzeigen und auf neue hinweisen | erledigt (`ad079e8`); Sitzung endete vor dem Commit, im Review abgeschlossen. Browsertest bei 375 Pixeln mit nachgestellter Antwort von GitHub (Sitzung); Bundles von `dev` und `1.2.0` und die Antwort von GitHub (CORS, 404 beim privaten Repo) im Review geprüft. Der echte Hinweis zeigt sich erst mit öffentlichem Repo |
 | [AP-27](ap/AP-27-sicherung-server.md) | Sicherung der Bücher: Server | offen |
 | [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | offen |
+| [AP-29](ap/AP-29-umblaettern-oben.md) | Nach dem Umblättern oben weiterlesen | offen |
 
 ## Releases
 
@@ -112,7 +113,7 @@ nachtragen.
 
 ```
 AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬── AP-8
-                       │          │          └── AP-9 ── AP-17 ── AP-18
+                       │          │          └── AP-9 ── AP-17 ── AP-18 ── AP-29
                        │          └── AP-11 ──┬── AP-3 ──┬── AP-6
                        │                      │          └── AP-15 ──┬── AP-14
                        │                      │                      └── AP-24
@@ -136,6 +137,7 @@ AP-24 kann sofort starten; es teilt mit AP-23 nur `README.md`, in einem
 anderen Absatz.
 AP-26 braucht außerdem AP-8, AP-11 und AP-20, alle erledigt.
 AP-27 braucht AP-2, AP-8 und AP-26; AP-28 folgt nach AP-27.
+AP-29 ändert nur `read.ts` und läuft parallel zu AP-27 und AP-28.
 
 ## Wegweiser
 
