@@ -40,9 +40,9 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-25](ap/AP-25-mitmach-frage.md) | Mitmach-Frage nur bei Bedarf | erledigt (`084de7e`); in Chromium bei 375 Pixeln geprüft: Knopf 44 Pixel hoch, Tippen öffnet das Feld mit Fokus und ohne Anfrage, Frage nach dem Neuladen im Feld |
 | [AP-26](ap/AP-26-version.md) | Version anzeigen und auf neue hinweisen | erledigt (`ad079e8`); Sitzung endete vor dem Commit, im Review abgeschlossen. Browsertest bei 375 Pixeln mit nachgestellter Antwort von GitHub (Sitzung); Bundles von `dev` und `1.2.0` und die Antwort von GitHub (CORS, 404 beim privaten Repo) im Review geprüft. Der echte Hinweis zeigt sich erst mit öffentlichem Repo |
 | [AP-27](ap/AP-27-sicherung-server.md) | Sicherung der Bücher: Server | erledigt (`be56fcf`, Nacharbeit `24c5b4c`); gegen einen Container geprüft: Export, Dateinamen, Einspielen mit und ohne Ersetzen, Log nur mit Zahlen. Die Nacharbeit prüft die Anmeldung vor dem Upload: vorher nahm der Server ohne Anmeldung bis zu 2 GiB an, jetzt 404 ohne ein Byte |
-| [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | offen |
+| [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | erledigt (`3181643`, Nacharbeit `e26b1c6`); in Chromium bei 375 Pixeln gegen einen Container geprüft: Download aller Bücher und eines Buchs, Einspielen der heruntergeladenen Datei, Ersetzen. Die Nacharbeit bringt die Rückfrage in die Einzahl und lässt sie ohne Bücher weg |
 | [AP-29](ap/AP-29-umblaettern-oben.md) | Nach dem Umblättern oben weiterlesen | erledigt (`f15ba3c`); von der Sitzung in Chromium bei 375 Pixeln geprüft |
-| [AP-30](ap/AP-30-pdf-nur-bilder.md) | PDF: nur die Bilder zeigen | offen |
+| [AP-30](ap/AP-30-pdf-nur-bilder.md) | PDF: nur die Bilder zeigen | erledigt (`a786da5`); in Chromium mit „Der Gruselpusel“ gegen einen Container geprüft: Ausschnitte ohne Logo und Text, Seiten ohne Illustration mit dem vorigen Bild. Grenze der Regel: Auf Seite 5 ist ein breites Zierband (13 % der Fläche) das größte Bild; solche Seiten im Editor entfernen |
 
 ## Releases
 
