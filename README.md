@@ -122,7 +122,9 @@ drehen, entfernen und verschieben. Passt das PDF nicht ganz in ein Buch, gibt
 man den Bereich „Seiten von … bis …“ an. read2me schlägt dazu einen Titel vor,
 meist die größte Schrift auf der ersten Seite; bitte prüfen. Enthält das PDF Text, steht dort ein
 Haken „Text aus dem PDF als Vorlesetext übernehmen“; der Text bleibt an seiner
-Seite. Das Lesen des PDFs geschieht im Browser, der Server bekommt nur die
+Seite. Bei Vorlesegeschichten mit wenigen Bildern zeigt „Nur die Bilder
+zeigen“ dem Kind nur die Illustrationen, groß; der Text bleibt beim Vorleser.
+Das Lesen des PDFs geschieht im Browser, der Server bekommt nur die
 fertigen Bilder und Texte. PDFs mit Passwort und über 200 MiB nimmt read2me
 nicht an.
 

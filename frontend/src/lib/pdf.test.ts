@@ -7,6 +7,7 @@ import {
   decoderSource,
   dropPageNumbers,
   extractText,
+  findIllustration,
   formatParagraphs,
   joinLines,
   joinPair,
@@ -225,14 +226,37 @@ const pdfjs = vi.hoisted(() => {
     options: undefined as Record<string, unknown> | undefined,
     destroyed: 0,
     failWith: null as Error | null,
-    pages: [] as { width: number; height: number; text: unknown[] }[],
+    pages: [] as {
+      width: number;
+      height: number;
+      text: unknown[];
+      /** Rechteck der Seite in PDF-Einheiten; Standard: `[0, 0, width, height]`. */
+      view?: number[];
+      /** Was `getOperatorList` liefert; Standard: eine Seite ohne Bilder. */
+      operators?: { fnArray: number[]; argsArray: unknown[] };
+    }[],
     cleanups: 0,
     rendered: [] as { width: number; height: number }[],
+    /** Zu jedem Rendern: Versatz des Viewports und Größe des Canvas. */
+    placed: [] as { offsetX: number; offsetY: number; canvas: { width: number; height: number } }[],
     order: [] as string[],
     /** Was `getMetadata` liefert; `Error` lässt es scheitern. */
     metadata: { info: {}, metadata: null } as unknown,
     /** Lässt `getTextContent` scheitern. */
     failText: null as Error | null,
+    /** Lässt `getOperatorList` scheitern. */
+    failOperators: null as Error | null,
+    /** Die Operatornummern von PDF.js (`OPS`), soweit die Illustration sie braucht. */
+    ops: {
+      save: 10,
+      restore: 11,
+      transform: 12,
+      paintImageMaskXObject: 83,
+      paintFormXObjectBegin: 74,
+      paintFormXObjectEnd: 75,
+      paintImageXObject: 85,
+      paintInlineImageXObject: 86,
+    },
   };
   return state;
 });
@@ -240,6 +264,7 @@ const pdfjs = vi.hoisted(() => {
 vi.mock("pdfjs-dist", () => {
   pdfjs.loaded += 1;
   return {
+    OPS: pdfjs.ops,
     GlobalWorkerOptions: {
       set workerSrc(value: string) {
         pdfjs.workerSrc = value;
@@ -265,14 +290,48 @@ vi.mock("pdfjs-dist", () => {
                 getPage: async (number: number) => {
                   const spec = pdfjs.pages[number - 1];
                   return {
-                    getViewport: ({ scale }: { scale: number }) => ({
+                    view: spec.view ?? [0, 0, spec.width, spec.height],
+                    // Eine Seite ohne Drehung; PDF-Einheiten wachsen nach oben, Pixel nach unten.
+                    getViewport: ({
+                      scale,
+                      offsetX = 0,
+                      offsetY = 0,
+                    }: {
+                      scale: number;
+                      offsetX?: number;
+                      offsetY?: number;
+                    }) => ({
                       width: spec.width * scale,
                       height: spec.height * scale,
+                      offsetX,
+                      offsetY,
+                      convertToViewportPoint: (x: number, y: number) => [
+                        x * scale + offsetX,
+                        (spec.height - y) * scale + offsetY,
+                      ],
                     }),
-                    render: ({ viewport }: { viewport: { width: number; height: number } }) => {
+                    render: ({
+                      canvas,
+                      viewport,
+                    }: {
+                      canvas: { width: number; height: number };
+                      viewport: { width: number; height: number; offsetX: number; offsetY: number };
+                    }) => {
                       pdfjs.order.push(`render ${number}`);
-                      pdfjs.rendered.push(viewport);
+                      pdfjs.rendered.push({ width: viewport.width, height: viewport.height });
+                      pdfjs.placed.push({
+                        offsetX: viewport.offsetX,
+                        offsetY: viewport.offsetY,
+                        canvas: { width: canvas.width, height: canvas.height },
+                      });
                       return { promise: Promise.resolve() };
+                    },
+                    getOperatorList: async () => {
+                      pdfjs.order.push(`operators ${number}`);
+                      if (pdfjs.failOperators !== null) {
+                        throw pdfjs.failOperators;
+                      }
+                      return spec.operators ?? { fnArray: [], argsArray: [] };
                     },
                     getTextContent: async () => {
                       if (pdfjs.failText !== null) {
@@ -313,9 +372,11 @@ beforeEach(() => {
   pdfjs.pages = [{ width: 600, height: 800, text: [] }];
   pdfjs.cleanups = 0;
   pdfjs.rendered = [];
+  pdfjs.placed = [];
   pdfjs.order = [];
   pdfjs.metadata = { info: {}, metadata: null };
   pdfjs.failText = null;
+  pdfjs.failOperators = null;
 });
 
 afterEach(() => {
@@ -775,6 +836,378 @@ describe("Rendern", () => {
     await pdf.render(2);
 
     expect(pdfjs.order).toEqual(["render 1", "cleanup 1", "render 2", "cleanup 2"]);
+  });
+});
+
+// ---------- Illustration ----------
+
+const OPS = pdfjs.ops;
+/** A4 in PDF-Einheiten. */
+const A4 = [0, 0, 595, 842];
+const A4_AREA = 595 * 842;
+
+type Op = [number, unknown?];
+
+const save: Op = [OPS.save];
+const restore: Op = [OPS.restore];
+const transform = (...matrix: number[]): Op => [OPS.transform, matrix];
+const xobject = (pixelWidth = 600, pixelHeight = 400): Op => [
+  OPS.paintImageXObject,
+  ["img_p0_1", pixelWidth, pixelHeight],
+];
+const inline = (width: number, height: number): Op => [
+  OPS.paintInlineImageXObject,
+  [{ width, height, kind: 2, data: new Uint8Array(0) }],
+];
+const mask = (width: number, height: number): Op => [
+  OPS.paintImageMaskXObject,
+  [{ width, height, data: new Uint8Array(0) }],
+];
+const formBegin = (matrix: number[] | null, bbox: number[] | null = null): Op => [
+  OPS.paintFormXObjectBegin,
+  [matrix, bbox],
+];
+const formEnd: Op = [OPS.paintFormXObjectEnd];
+
+function find(ops: Op[], view: number[] = A4, operators = OPS) {
+  return findIllustration(
+    ops.map(([fn]) => fn),
+    ops.map(([, args]) => args ?? null),
+    operators,
+    view,
+  );
+}
+
+/** Ein Bild, das `width` mal `height` Einheiten ab `(x, y)` füllt (das Einheitsquadrat, skaliert). */
+function placed(x: number, y: number, width: number, height: number, pixelWidth = 600): Op[] {
+  return [save, transform(width, 0, 0, height, x, y), xobject(pixelWidth), restore];
+}
+
+describe("Illustration einer Seite", () => {
+  test("ohne Bilder gibt es keine", () => {
+    expect(find([])).toBeNull();
+    expect(find([save, transform(2, 0, 0, 2, 0, 0), restore])).toBeNull();
+  });
+
+  test("ein Bild liefert sein Rechteck unter der Transformation und seine Pixelbreite", () => {
+    expect(find(placed(100, 400, 300, 200, 640))).toEqual({
+      rect: [100, 400, 400, 600],
+      pixelWidth: 640,
+    });
+  });
+
+  test("das Bild mit der größten Fläche gewinnt, auch wenn ein kleineres später kommt", () => {
+    const small = placed(50, 50, 200, 200, 111);
+    const large = placed(100, 400, 300, 300, 222);
+
+    expect(find([...small, ...large, ...small])?.pixelWidth).toBe(222);
+    expect(find([...large, ...small])?.pixelWidth).toBe(222);
+  });
+
+  test("bei gleicher Fläche gewinnt das erste", () => {
+    expect(find([...placed(0, 0, 300, 200, 111), ...placed(200, 400, 300, 200, 222)])?.pixelWidth).toBe(
+      111,
+    );
+  });
+
+  test("verschachtelte save und transform verketten sich: erst die innere, dann die äußere Matrix", () => {
+    const ops = [
+      save,
+      transform(2, 0, 0, 2, 0, 0),
+      save,
+      transform(150, 0, 0, 100, 20, 30),
+      xobject(),
+      restore,
+      restore,
+    ];
+
+    // Innen: x = 150u + 20, y = 100v + 30; außen verdoppelt.
+    expect(find(ops)?.rect).toEqual([40, 60, 340, 260]);
+  });
+
+  test("die Reihenfolge der Matrizen zählt", () => {
+    // Erst verschieben, dann skalieren: Die Skalierung gilt zuerst für das Bild.
+    expect(find([transform(1, 0, 0, 1, 100, 50), transform(300, 0, 0, 200, 0, 0), xobject()])?.rect).toEqual([
+      100, 50, 400, 250,
+    ]);
+    // Umgekehrt landet das Bild weit außerhalb der Seite.
+    expect(find([transform(300, 0, 0, 200, 0, 0), transform(1, 0, 0, 1, 100, 50), xobject()])).toBeNull();
+  });
+
+  test("restore nimmt die Transformation zurück", () => {
+    const ops = [
+      transform(300, 0, 0, 200, 50, 50),
+      save,
+      transform(10, 0, 0, 10, 0, 0),
+      restore,
+      xobject(),
+    ];
+
+    expect(find(ops)?.rect).toEqual([50, 50, 350, 250]);
+  });
+
+  test("ein restore ohne save wirft nicht und ändert nichts", () => {
+    expect(find([restore, transform(300, 0, 0, 200, 50, 50), xobject()])?.rect).toEqual([50, 50, 350, 250]);
+  });
+
+  test("ein Form-XObject gilt mit seiner Matrix bis zu seinem Ende", () => {
+    const ops = [
+      formBegin([300, 0, 0, 200, 100, 100], [0, 0, 1, 1]),
+      xobject(500),
+      formEnd,
+      // Danach gilt wieder die Einheitsmatrix: Das Bild ist 1 × 1 Einheiten groß.
+      xobject(900),
+    ];
+
+    expect(find(ops)).toEqual({ rect: [100, 100, 400, 300], pixelWidth: 500 });
+  });
+
+  test("ein Form-XObject ohne Matrix ändert die Transformation nicht", () => {
+    const ops = [transform(300, 0, 0, 200, 50, 50), formBegin(null), xobject(), formEnd];
+
+    expect(find(ops)?.rect).toEqual([50, 50, 350, 250]);
+  });
+
+  test("Form-XObjects schachteln sich mit save und transform", () => {
+    const ops = [
+      formBegin([2, 0, 0, 2, 0, 0], null),
+      save,
+      formBegin([150, 0, 0, 100, 20, 30], null),
+      xobject(321),
+      formEnd,
+      restore,
+      formEnd,
+    ];
+
+    expect(find(ops)).toEqual({ rect: [40, 60, 340, 260], pixelWidth: 321 });
+  });
+
+  test("ein Bild nach einem Form-XObject sieht dessen Matrix nicht mehr, auch wenn es kein restore gab", () => {
+    const ops = [formBegin([10, 0, 0, 10, 0, 0]), formEnd, ...placed(100, 100, 300, 200)];
+
+    expect(find(ops)?.rect).toEqual([100, 100, 400, 300]);
+  });
+
+  test("ein Bild im Zeilenformat zählt mit der Breite aus seinen Daten", () => {
+    const ops = [save, transform(300, 0, 0, 200, 100, 100), inline(77, 55), restore];
+
+    expect(find(ops)).toEqual({ rect: [100, 100, 400, 300], pixelWidth: 77 });
+  });
+
+  test("Bildmasken zählen nicht, auch wenn sie größer sind als jedes Bild", () => {
+    const big = [save, transform(500, 0, 0, 700, 0, 0), mask(500, 700), restore];
+    const picture = placed(100, 100, 300, 200, 333);
+
+    expect(find(big)).toBeNull();
+    expect(find([...big, ...picture])?.pixelWidth).toBe(333);
+  });
+
+  test("ab 5 % der Seitenfläche zählt ein Bild, darunter nicht", () => {
+    const page = [0, 0, 100, 100];
+
+    expect(find(placed(10, 10, 25, 20), page)?.rect).toEqual([10, 10, 35, 30]);
+    expect(find(placed(10, 10, 25, 19.9), page)).toBeNull();
+    // Der Anteil hängt an der Fläche, nicht an einer Seite des Bilds.
+    expect(find(placed(10, 0, 5, 100), page)?.rect).toEqual([10, 0, 15, 100]);
+  });
+
+  test("Logos mit 0,4 % und mehrere kleine Logos unter 3 % bleiben weg, die Illustration nicht", () => {
+    const logo = placed(20, 20, Math.sqrt(0.004 * A4_AREA), Math.sqrt(0.004 * A4_AREA), 50);
+    const logos = [0, 1, 2].flatMap((i) => placed(20 + i * 60, 700, 100, 100, 60));
+    const picture = placed(78, 443, 440, 149, 1200);
+
+    expect(find([...logo, ...logos])).toBeNull();
+    expect(find([...logo, ...picture, ...logos])).toEqual({
+      rect: [78, 443, 518, 592],
+      pixelWidth: 1200,
+    });
+  });
+
+  test("ein Bild außerhalb der Seite zählt nicht", () => {
+    expect(find(placed(1000, 1000, 300, 300))).toBeNull();
+    expect(find(placed(-400, 100, 300, 300))).toBeNull();
+    // Es berührt nur den Rand.
+    expect(find(placed(595, 100, 300, 300))).toBeNull();
+  });
+
+  test("ein überstehendes Bild wird auf die Seite begrenzt, die Pixelbreite bleibt die des Bilds", () => {
+    expect(find(placed(-100, 50, 300, 200, 900))).toEqual({ rect: [0, 50, 200, 250], pixelWidth: 900 });
+    // Auch über zwei Ränder: oben rechts bleibt nur die Ecke auf der Seite.
+    expect(find(placed(300, 500, 600, 600, 900))?.rect).toEqual([300, 500, 595, 842]);
+  });
+
+  test("verglichen wird die Fläche auf der Seite: Ein Bild, das fast ganz übersteht, verliert", () => {
+    // 2000 × 2000 Einheiten, aber nur 100 × 100 davon liegen auf der Seite.
+    const overhanging = placed(-1900, -1900, 2000, 2000, 111);
+    const inside = placed(100, 100, 300, 200, 222);
+
+    expect(find([...overhanging, ...inside])?.pixelWidth).toBe(222);
+  });
+
+  test("die Seite muss nicht bei 0 beginnen", () => {
+    const view = [10, 20, 605, 862];
+
+    expect(find(placed(5, 10, 300, 200), view)?.rect).toEqual([10, 20, 305, 210]);
+    expect(find(placed(700, 100, 300, 200), view)).toBeNull();
+    // 5 % von 595 × 842 gilt auch hier.
+    expect(find(placed(100, 100, 100, 100), view)).toBeNull();
+  });
+
+  test("eine gedrehte Matrix liefert das umschließende Rechteck", () => {
+    // Um 90° gedreht: x = -200v + 400, y = 300u + 100.
+    expect(find([transform(0, 300, -200, 0, 400, 100), xobject()])?.rect).toEqual([200, 100, 400, 400]);
+  });
+
+  test("ein Bild ohne lesbare Breite wird übergangen", () => {
+    const bad: Op[] = [
+      [OPS.paintImageXObject, null],
+      [OPS.paintImageXObject, ["img", 0, 10]],
+      [OPS.paintImageXObject, ["img", "600", 10]],
+      [OPS.paintImageXObject, ["img", Number.NaN, 10]],
+      [OPS.paintInlineImageXObject, [null]],
+      [OPS.paintInlineImageXObject, [{ height: 10 }]],
+    ];
+
+    expect(find([transform(300, 0, 0, 200, 50, 50), ...bad])).toBeNull();
+  });
+
+  test("Argumente, die keine Matrix sind, ändern die Transformation nicht", () => {
+    const ops: Op[] = [
+      transform(300, 0, 0, 200, 50, 50),
+      [OPS.transform, [1, 2, 3]],
+      [OPS.transform, null],
+      [OPS.transform, [1, 0, 0, 1, Number.NaN, 0]],
+      xobject(),
+    ];
+
+    expect(find(ops)?.rect).toEqual([50, 50, 350, 250]);
+  });
+
+  test("ein Seitenrechteck ohne Fläche ergibt keine Illustration", () => {
+    expect(find(placed(0, 0, 300, 200), [0, 0, 0, 0])).toBeNull();
+  });
+
+  test("unbekannte Operatoren werden übergangen", () => {
+    expect(find([[999, [1, 2, 3]], ...placed(100, 100, 300, 200)])?.rect).toEqual([100, 100, 400, 300]);
+  });
+});
+
+describe("illustration einer geöffneten Seite", () => {
+  const picture = {
+    fnArray: [OPS.save, OPS.transform, OPS.paintImageXObject, OPS.restore],
+    argsArray: [null, [300, 0, 0, 200, 100, 400], ["img_p0_1", 640, 427], null],
+  };
+
+  test("liest die Operatorliste der Seite mit den Nummern von PDF.js und dem Rechteck der Seite", async () => {
+    pdfjs.pages = [{ width: 600, height: 800, text: [], operators: picture }];
+
+    const found = await (await openPdf(pdfFile())).illustration(1);
+
+    expect(found).toEqual({ rect: [100, 400, 400, 600], pixelWidth: 640 });
+  });
+
+  test("das Rechteck der Seite kommt von view", async () => {
+    pdfjs.pages = [{ width: 600, height: 800, text: [], view: [200, 0, 800, 800], operators: picture }];
+
+    // Das Bild liegt links von x = 200 + …: Auf der Seite bleiben nur 200 bis 400.
+    expect((await (await openPdf(pdfFile())).illustration(1))?.rect).toEqual([200, 400, 400, 600]);
+  });
+
+  test("eine Seite ohne Bild hat keine Illustration", async () => {
+    expect(await (await openPdf(pdfFile())).illustration(1)).toBeNull();
+  });
+
+  test("nach jeder Seite räumt cleanup auf, auch wenn das Lesen scheitert", async () => {
+    const pdf = await openPdf(pdfFile());
+
+    await pdf.illustration(1);
+    pdfjs.failOperators = new Error("kaputt");
+    await expect(pdf.illustration(1)).rejects.toThrow("kaputt");
+
+    expect(pdfjs.order).toEqual(["operators 1", "cleanup 1", "operators 1", "cleanup 1"]);
+  });
+
+  test("es geht kein Abruf an einen Server", async () => {
+    pdfjs.pages = [{ width: 600, height: 800, text: [], operators: picture }];
+    const fetched = vi.spyOn(globalThis, "fetch");
+
+    await (await openPdf(pdfFile())).illustration(1);
+
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe("Rendern eines Ausschnitts", () => {
+  let encoded: { type: string | undefined; quality: unknown }[];
+
+  beforeEach(() => {
+    encoded = [];
+    const context = { fillStyle: "", fillRect: () => undefined };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      callback: BlobCallback,
+      type?: string,
+      quality?: unknown,
+    ) {
+      encoded.push({ type, quality });
+      callback(new Blob(["jpeg"], { type }));
+    });
+    pdfjs.pages = [{ width: 600, height: 800, text: [] }];
+  });
+
+  test("der Ausschnitt ist so breit wie das eingebettete Bild und liegt gegen seine linke obere Ecke", async () => {
+    const pdf = await openPdf(pdfFile());
+
+    // 300 × 200 Einheiten ab (100, 400); y wächst nach oben, die Oberkante liegt bei y = 600,
+    // also 200 Pixel unter der Oberkante der Seite.
+    await pdf.render(1, { rect: [100, 400, 400, 600], pixelWidth: 900 });
+
+    expect(pdfjs.placed).toEqual([{ offsetX: -300, offsetY: -600, canvas: { width: 900, height: 600 } }]);
+    expect(encoded).toEqual([{ type: "image/jpeg", quality: 0.9 }]);
+  });
+
+  test("höchstens 1920 Pixel breit", async () => {
+    const pdf = await openPdf(pdfFile());
+
+    await pdf.render(1, { rect: [100, 400, 400, 600], pixelWidth: 4000 });
+
+    // Maßstab 1920 / 300 = 6,4.
+    expect(pdfjs.placed).toEqual([
+      { offsetX: -640, offsetY: -1280, canvas: { width: RENDER_WIDTH, height: 1280 } },
+    ]);
+  });
+
+  test("genau 1920 Pixel sind erlaubt, ein kleines Bild bleibt klein", async () => {
+    const pdf = await openPdf(pdfFile());
+
+    await pdf.render(1, { rect: [100, 400, 400, 600], pixelWidth: 1920 });
+    await pdf.render(1, { rect: [100, 400, 400, 600], pixelWidth: 150 });
+
+    expect(pdfjs.placed.map((entry) => entry.canvas)).toEqual([
+      { width: 1920, height: 1280 },
+      { width: 150, height: 100 },
+    ]);
+  });
+
+  test("ein Ausschnitt rendert mit dem Viewport des Ausschnitts, nicht dem der ganzen Seite", async () => {
+    await (await openPdf(pdfFile())).render(1, { rect: [100, 400, 400, 600], pixelWidth: 900 });
+
+    expect(pdfjs.rendered).toEqual([{ width: 1800, height: 2400 }]);
+  });
+
+  test("ohne Ausschnitt gibt es keinen Versatz, und die Seite ist 1920 Pixel breit wie bisher", async () => {
+    await (await openPdf(pdfFile())).render(1);
+
+    expect(pdfjs.placed).toEqual([
+      { offsetX: 0, offsetY: 0, canvas: { width: RENDER_WIDTH, height: 2560 } },
+    ]);
+  });
+
+  test("nach dem Ausschnitt räumt cleanup auf", async () => {
+    await (await openPdf(pdfFile())).render(1, { rect: [100, 400, 400, 600], pixelWidth: 900 });
+
+    expect(pdfjs.order).toEqual(["render 1", "cleanup 1"]);
   });
 });
 

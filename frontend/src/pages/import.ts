@@ -15,7 +15,7 @@ import {
 import type { Edit, Handle, Size, Thumbnail } from "../lib/crop";
 import { h } from "../lib/dom";
 import { MAX_PDF_BYTES, PdfError, openPdf } from "../lib/pdf";
-import type { PdfDocument } from "../lib/pdf";
+import type { Illustration, PdfDocument } from "../lib/pdf";
 
 /** Stapelgröße nach docs/ap/AP-3; drei Bilder in voller Größe passen in die 50 MiB je Anfrage. */
 const BATCH_SIZE = 3;
@@ -59,6 +59,10 @@ interface Item {
 }
 
 const TITLE_HINT = "Vorschlag aus dem PDF, bitte prüfen.";
+
+const IMAGES_HINT =
+  "Für Vorlesegeschichten: Das Kind sieht nur die Illustrationen, groß. Seiten ohne " +
+  "Illustration zeigen das vorige Bild weiter.";
 
 const PHOTOS_HINT =
   "Jede Seite einzeln fotografieren, am besten senkrecht von oben und mit flach gedrücktem " +
@@ -170,8 +174,28 @@ export function mount(root: HTMLElement): void {
     pdfText,
     "Text aus dem PDF als Vorlesetext übernehmen",
   );
+  // Nicht vorausgewählt: Wer nichts wählt, bekommt die ganzen Seiten.
+  const pdfImages = h("input", {
+    id: "pdf-images",
+    type: "checkbox",
+    "aria-describedby": "pdf-images-hint",
+  });
+  const pdfImagesOption = h(
+    "div",
+    { class: "pdf-choice" },
+    h("label", { class: "pdf-option", for: "pdf-images" }, pdfImages, "Nur die Bilder zeigen"),
+    h("p", { class: "pdf-status", id: "pdf-images-hint" }, IMAGES_HINT),
+  );
   const take = h("button", { type: "button", class: "btn primary" }, "Übernehmen");
-  const pdfPanel = h("div", { class: "pdf-panel" }, pdfStatus, range, pdfTextOption, take);
+  const pdfPanel = h(
+    "div",
+    { class: "pdf-panel" },
+    pdfStatus,
+    range,
+    pdfTextOption,
+    pdfImagesOption,
+    take,
+  );
   pdfPanel.hidden = true;
   const summary = h("p", { class: "hint", role: "status" });
   const tiles = h("ol", { class: "tiles" });
@@ -224,7 +248,7 @@ export function mount(root: HTMLElement): void {
 
   const form = h("form", { class: "import-form" }, fields, error, progressBox);
 
-  let pdf: { doc: PdfDocument; hasText: boolean } | null = null;
+  let pdf: { doc: PdfDocument; hasText: boolean; hasIllustration: boolean } | null = null;
   /** Der Titelvorschlag, solange er unverändert im Feld steht; sonst `null`. */
   let suggested: string | null = null;
 
@@ -727,13 +751,25 @@ export function mount(root: HTMLElement): void {
         // Eine Seite, deren Text sich nicht lesen lässt, zählt als Seite ohne Text.
       }
     }
+    // Ebenso die Checkbox „Nur die Bilder zeigen“: Die Suche endet bei der ersten Seite mit Illustration.
+    let hasIllustration = false;
+    for (let number = 1; number <= doc.pageCount && !hasIllustration && active(); number += 1) {
+      summary.textContent = `Seite ${number} von ${doc.pageCount} wird auf Bilder geprüft …`;
+      try {
+        hasIllustration = (await doc.illustration(number)) !== null;
+      } catch {
+        // Eine Seite, deren Bilder sich nicht lesen lassen, zählt als Seite ohne Illustration.
+      }
+    }
     if (!active()) {
       void doc.destroy();
       return;
     }
-    pdf = { doc, hasText };
+    pdf = { doc, hasText, hasIllustration };
     pdfText.checked = true;
     pdfTextOption.hidden = !hasText;
+    pdfImages.checked = false;
+    pdfImagesOption.hidden = !hasIllustration;
     rangeFrom.value = "";
     rangeTo.value = "";
     pdfPanel.hidden = false;
@@ -749,18 +785,37 @@ export function mount(root: HTMLElement): void {
     const [first, last] = selectedRange();
     const total = last - first + 1;
     const withText = open.hasText && pdfText.checked;
+    const withImages = open.hasIllustration && pdfImages.checked;
     setBusy(true);
     error.textContent = "";
     const bar = h("progress", { max: String(total), value: "0" });
     pdfStatus.after(bar);
     const rendered: File[] = [];
     const texts: (string | null)[] = [];
+    // Der Ausschnitt der letzten Seite mit Illustration im gewählten Bereich.
+    let latestClip: Blob | null = null;
     try {
       for (let number = first; number <= last; number += 1) {
         const done = number - first;
         bar.value = done;
         pdfStatus.textContent = `Seite ${done + 1} von ${total} wird aus dem PDF gelesen …`;
-        const image = await open.doc.render(number);
+        let clip: Illustration | null = null;
+        if (withImages) {
+          try {
+            clip = await open.doc.illustration(number);
+          } catch {
+            // Eine Seite, deren Bilder sich nicht lesen lassen, zählt als Seite ohne Illustration.
+          }
+        }
+        let image: Blob;
+        if (clip !== null) {
+          image = latestClip = await open.doc.render(number, clip);
+        } else if (withImages && latestClip !== null) {
+          // Eine Seite ohne Illustration zeigt den vorigen Ausschnitt; `File` macht daraus ein eigenes Bild.
+          image = latestClip;
+        } else {
+          image = await open.doc.render(number);
+        }
         let text: string | null = null;
         if (withText) {
           try {

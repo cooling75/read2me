@@ -10,7 +10,7 @@ import {
 } from "../lib/crop";
 import type { Edit, Matrix } from "../lib/crop";
 import { PdfError } from "../lib/pdf";
-import type { PdfDocument } from "../lib/pdf";
+import type { Illustration, PdfDocument } from "../lib/pdf";
 import { route } from "../main";
 import { mount } from "./import";
 
@@ -48,6 +48,8 @@ class FakeImage {
   naturalWidth = 0;
   naturalHeight = 0;
   file: File | null = null;
+  /** Der Inhalt der Datei, sobald `decode` ihn gelesen hat. */
+  content = "";
   private current = "";
 
   get src(): string {
@@ -70,8 +72,13 @@ class FakeImage {
     }
   }
 
-  decode(): Promise<void> {
-    return this.naturalWidth > 0 ? Promise.resolve() : Promise.reject(new Error("unlesbar"));
+  async decode(): Promise<void> {
+    if (this.file !== null) {
+      this.content = await this.file.text();
+    }
+    if (this.naturalWidth <= 0) {
+      throw new Error("unlesbar");
+    }
   }
 }
 
@@ -86,13 +93,23 @@ function unreadablePhoto(name: string): File {
   return new File(["kaputt"], name, { type: "image/jpeg" });
 }
 
-/** Der Name der Datei, aus der ein Canvas (über Zwischenstufen) gezeichnet wurde. */
-function originOf(canvas: HTMLCanvasElement): string {
+/** Das Bild, aus dem ein Canvas (über Zwischenstufen) gezeichnet wurde. */
+function sourceOf(canvas: HTMLCanvasElement): FakeImage | null {
   let source: unknown = canvas;
   while (source instanceof HTMLCanvasElement) {
     source = drawings.get(source)?.source;
   }
-  return source instanceof FakeImage && source.file !== null ? source.file.name : "?";
+  return source instanceof FakeImage ? source : null;
+}
+
+/** Der Name der Datei, aus der ein Canvas (über Zwischenstufen) gezeichnet wurde. */
+function originOf(canvas: HTMLCanvasElement): string {
+  return sourceOf(canvas)?.file?.name ?? "?";
+}
+
+/** Der Inhalt dieser Datei, etwa was das Ersatz-PDF für die Seite gerendert hat. */
+function contentOf(canvas: HTMLCanvasElement): string {
+  return sourceOf(canvas)?.content ?? "?";
 }
 
 function installBrowser(): void {
@@ -152,6 +169,7 @@ interface UploadedPage {
   name: string;
   type: string;
   origin: string;
+  content: string;
   drawing: Drawing;
 }
 
@@ -244,10 +262,12 @@ function installServer(loggedIn = true) {
             const file = entry as File;
             const id = Number(/^drawing:(\d+)$/.exec(await file.text())?.[1]);
             const drawing = drawingsById.get(id)!;
+            const canvas = [...drawings.keys()].find((c) => drawings.get(c) === drawing)!;
             return {
               name: file.name,
               type: file.type,
-              origin: originOf([...drawings.keys()].find((c) => drawings.get(c) === drawing)!),
+              origin: originOf(canvas),
+              content: contentOf(canvas),
               drawing,
             };
           }),
@@ -1344,27 +1364,59 @@ describe("lib/crop", () => {
 
 interface FakePdf extends PdfDocument {
   rendered: number[];
+  /** Der Ausschnitt zu jedem Aufruf von `render`, gleiche Reihenfolge wie `rendered`. */
+  clips: (Illustration | undefined)[];
+  /** Die Seiten, deren Illustration abgefragt wurde, in der Reihenfolge der Aufrufe. */
+  illustrationCalls: number[];
   textCalls: number[];
   destroyed: number;
   /** Was `suggestTitle` liefert. */
   title: string | null;
   /** Hält `render` an, bis `release` aufgerufen wird. */
   hold: Gate | null;
+  /** Die Seiten, deren `illustration` scheitert. */
+  failIllustrationAt: number[];
 }
 
-/** Ein PDF mit `pages` Seiten; `texts[n - 1]` ist der Text der Seite n, sonst keiner. */
-function fakePdf(pages: number, texts: Record<number, string> = {}): FakePdf {
+/** Eine Illustration, deren Pixelbreite die Seitennummer verrät. */
+function illustrationOf(number: number): Illustration {
+  return { rect: [100, 200, 400, 500], pixelWidth: 100 + number };
+}
+
+/**
+ * Ein PDF mit `pages` Seiten; `texts[n]` ist der Text der Seite n, sonst keiner. Seiten in
+ * `illustrated` haben eine Illustration. Gerendert wird eine ganze Seite als `seite N`, ein
+ * Ausschnitt als `ausschnitt N`.
+ */
+function fakePdf(
+  pages: number,
+  texts: Record<number, string> = {},
+  illustrated: number[] = [],
+): FakePdf {
   const fake: FakePdf = {
     pageCount: pages,
     rendered: [],
+    clips: [],
+    illustrationCalls: [],
     textCalls: [],
     destroyed: 0,
     title: null,
     hold: null,
-    async render(number) {
+    failIllustrationAt: [],
+    async render(number, clip) {
       fake.rendered.push(number);
+      fake.clips.push(clip);
       await fake.hold?.promise;
-      return new Blob([`seite ${number}`], { type: "image/jpeg" });
+      return new Blob([`${clip === undefined ? "seite" : "ausschnitt"} ${number}`], {
+        type: "image/jpeg",
+      });
+    },
+    async illustration(number) {
+      fake.illustrationCalls.push(number);
+      if (fake.failIllustrationAt.includes(number)) {
+        throw new Error("kaputt");
+      }
+      return illustrated.includes(number) ? illustrationOf(number) : null;
     },
     async text(number) {
       fake.textCalls.push(number);
@@ -2086,6 +2138,348 @@ describe("Aus einem PDF", () => {
       submit(root);
 
       await vi.waitFor(() => expect(errorText(root)).toContain("bei einer Seite fehlt der Text"));
+    });
+  });
+
+  describe("Nur die Bilder zeigen", () => {
+    /** Die Seiten 2 und 4 von 5 haben eine Illustration, die Seiten 1, 3 und 5 nicht. */
+    const illustrated = [2, 4];
+    const HINT =
+      "Für Vorlesegeschichten: Das Kind sieht nur die Illustrationen, groß. Seiten ohne Illustration zeigen das vorige Bild weiter.";
+
+    function imagesOption(root: HTMLElement): HTMLElement {
+      return root.querySelector<HTMLElement>(".pdf-choice")!;
+    }
+
+    function imagesBox(root: HTMLElement): HTMLInputElement {
+      return fieldOf(root, "pdf-images");
+    }
+
+    /** Was das Ersatz-PDF für jede Kachel gerendert hat, in der Reihenfolge des Editors. */
+    function contents(root: ParentNode): string[] {
+      return [...root.querySelectorAll<HTMLElement>(".tile")].map((tile) =>
+        contentOf(tile.querySelector("canvas")!),
+      );
+    }
+
+    test("mit einer Illustration bietet die Seite die Checkbox an, nicht vorausgewählt, unter der für den Text", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, fakePdf(5, { 1: "Text." }, illustrated));
+
+      expect(imagesOption(root).hidden).toBe(false);
+      const box = imagesBox(root);
+      expect(box.type).toBe("checkbox");
+      expect(box.checked).toBe(false);
+      const label = root.querySelector<HTMLElement>(`label[for="pdf-images"]`)!;
+      expect(label.textContent).toBe("Nur die Bilder zeigen");
+      expect(imagesOption(root).contains(label)).toBe(true);
+      expect(
+        textOption(root).compareDocumentPosition(imagesOption(root)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).not.toBe(0);
+      expect(pdfPanel(root).contains(imagesOption(root))).toBe(true);
+    });
+
+    test("der Hinweis steht bei der Checkbox und gehört zu ihr", async () => {
+      installServer();
+      const root = await openPage();
+
+      await choosePdf(root, fakePdf(5, {}, illustrated));
+
+      const hint = root.querySelector<HTMLElement>("#pdf-images-hint")!;
+      expect(hint.textContent).toBe(HINT);
+      expect(imagesOption(root).contains(hint)).toBe(true);
+      expect(imagesBox(root).getAttribute("aria-describedby")).toBe("pdf-images-hint");
+    });
+
+    test("ein PDF ohne Illustration bietet sie nicht an; dafür wird jede Seite geprüft", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(3, { 1: "Text." });
+
+      await choosePdf(root, pdf);
+
+      expect(imagesOption(root).hidden).toBe(true);
+      expect(pdf.illustrationCalls).toEqual([1, 2, 3]);
+    });
+
+    test("die Suche endet bei der ersten Seite mit Illustration", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(10, {}, [2, 5]);
+
+      await choosePdf(root, pdf);
+
+      expect(pdf.illustrationCalls).toEqual([1, 2]);
+      expect(imagesOption(root).hidden).toBe(false);
+    });
+
+    test("eine Seite, deren Bilder sich nicht lesen lassen, zählt bei der Suche als Seite ohne Illustration", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(3, {}, [2]);
+      pdf.failIllustrationAt = [1];
+
+      await choosePdf(root, pdf);
+
+      expect(pdf.illustrationCalls).toEqual([1, 2]);
+      expect(imagesOption(root).hidden).toBe(false);
+    });
+
+    test("ohne die Checkbox ist alles wie bisher: ganze Seiten, keine weitere Abfrage der Illustrationen", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(5, {}, illustrated);
+      await choosePdf(root, pdf);
+      const searched = [...pdf.illustrationCalls];
+
+      await takePdf(root);
+
+      expect(pdf.rendered).toEqual([1, 2, 3, 4, 5]);
+      expect(pdf.clips).toEqual([undefined, undefined, undefined, undefined, undefined]);
+      expect(pdf.illustrationCalls).toEqual(searched);
+      expect(contents(root)).toEqual(["seite 1", "seite 2", "seite 3", "seite 4", "seite 5"]);
+    });
+
+    test("mit der Checkbox kommt eine Seite mit Illustration als Ausschnitt, eine ohne zeigt den vorigen weiter", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(5, {}, illustrated);
+      await choosePdf(root, pdf);
+      imagesBox(root).checked = true;
+
+      await takePdf(root);
+
+      // Seite 1 hat keine Illustration und keine kommt davor: ganz gerendert wie ohne Checkbox.
+      // Die Seiten 3 und 5 rendert die Seite nicht noch einmal.
+      expect(pdf.rendered).toEqual([1, 2, 4]);
+      expect(pdf.clips).toEqual([undefined, illustrationOf(2), illustrationOf(4)]);
+      expect(contents(root)).toEqual([
+        "seite 1",
+        "ausschnitt 2",
+        "ausschnitt 2",
+        "ausschnitt 4",
+        "ausschnitt 4",
+      ]);
+    });
+
+    test("jede PDF-Seite bleibt eine Seite, in der Reihenfolge des PDFs", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(5, {}, illustrated));
+      imagesBox(root).checked = true;
+
+      await takePdf(root);
+
+      expect(order(root)).toEqual([
+        "seite-1.jpg",
+        "seite-2.jpg",
+        "seite-3.jpg",
+        "seite-4.jpg",
+        "seite-5.jpg",
+      ]);
+    });
+
+    test("alle Seiten vor der ersten Illustration werden ganz gerendert", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(5, {}, [4]);
+      await choosePdf(root, pdf);
+      imagesBox(root).checked = true;
+
+      await takePdf(root);
+
+      expect(pdf.rendered).toEqual([1, 2, 3, 4]);
+      expect(pdf.clips).toEqual([undefined, undefined, undefined, illustrationOf(4)]);
+      expect(contents(root)).toEqual([
+        "seite 1",
+        "seite 2",
+        "seite 3",
+        "ausschnitt 4",
+        "ausschnitt 4",
+      ]);
+    });
+
+    test("nach dem Hochladen hat jede Seite ihr eigenes Bild und ihren eigenen Text", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(5, { 1: "Eins.", 3: "Drei.", 5: "Fünf." }, illustrated));
+      imagesBox(root).checked = true;
+      await takePdf(root);
+      setTitle(root, "Der Mond");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      const sent = server.uploads.flatMap((upload) => upload.pages);
+      expect(sent.map((page) => page.content)).toEqual([
+        "seite 1",
+        "ausschnitt 2",
+        "ausschnitt 2",
+        "ausschnitt 4",
+        "ausschnitt 4",
+      ]);
+      // Fünf Bilder, auch wenn zwei dasselbe zeigen: Jedes ist eine eigene Datei.
+      expect(new Set(sent.map((page) => page.drawing.id)).size).toBe(5);
+      // Der Text bleibt an seiner Seite, nicht am Bild.
+      expect(server.patches).toEqual([
+        { id: "seite-id-1", text: "Eins.", question: null },
+        { id: "seite-id-3", text: "Drei.", question: null },
+        { id: "seite-id-5", text: "Fünf.", question: null },
+      ]);
+    });
+
+    test("ohne die Checkbox bleibt der Text der Seiten dort, wo er war", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(5, { 2: "Zwei." }, illustrated));
+      await takePdf(root);
+      setTitle(root, "Der Mond");
+
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      expect(server.patches).toEqual([{ id: "seite-id-2", text: "Zwei.", question: null }]);
+    });
+
+    test("Seiten mit Ausschnitt lassen sich entfernen und drehen; eine Kopie dreht sich allein", async () => {
+      const server = installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(5, {}, illustrated));
+      imagesBox(root).checked = true;
+      await takePdf(root);
+
+      // Seite 3 zeigt eine Kopie von Seite 2.
+      control(root, "Seite 3 drehen").click();
+      control(root, "Seite 5 entfernen").click();
+      setTitle(root, "Der Mond");
+      submit(root);
+
+      await vi.waitFor(() => expect(window.location.hash).toBe("#/books/neu-1"));
+      const sent = server.uploads.flatMap((upload) => upload.pages);
+      expect(sent.map((page) => page.content)).toEqual([
+        "seite 1",
+        "ausschnitt 2",
+        "ausschnitt 2",
+        "ausschnitt 4",
+      ]);
+      expect(sent[1].drawing.size).toEqual({ width: 1920, height: 2560 });
+      expect(sent[2].drawing.size).toEqual({ width: 1920, height: 1440 });
+    });
+
+    test("ein Bereich beginnt neu: Eine Illustration davor zählt nicht, eine im Bereich gilt bis zu dessen Ende", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(100, {}, [3, 15, 50]);
+      await choosePdf(root, pdf);
+      expect(pdf.illustrationCalls).toEqual([1, 2, 3]);
+      imagesBox(root).checked = true;
+
+      setField(fieldOf(root, "pdf-from"), "10");
+      setField(fieldOf(root, "pdf-to"), "20");
+      await takePdf(root);
+
+      expect(pdf.illustrationCalls.slice(3)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+      expect(pdf.rendered).toEqual([10, 11, 12, 13, 14, 15]);
+      expect(pdf.clips).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        illustrationOf(15),
+      ]);
+      expect(contents(root)).toEqual([
+        "seite 10",
+        "seite 11",
+        "seite 12",
+        "seite 13",
+        "seite 14",
+        ...Array<string>(6).fill("ausschnitt 15"),
+      ]);
+    });
+
+    test("während des Lesens bleibt der Fortschritt „Seite 3 von 12 wird aus dem PDF gelesen …“", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(12, {}, [1]);
+      await choosePdf(root, pdf);
+      imagesBox(root).checked = true;
+      pdf.hold = gate();
+
+      buttonByText(root, "Übernehmen").click();
+
+      await vi.waitFor(() => expect(pdf.rendered).toEqual([1]));
+      expect(pdfPanel(root).textContent).toContain("Seite 1 von 12 wird aus dem PDF gelesen …");
+      expect(pdfPanel(root).querySelector("progress")!.max).toBe(12);
+      pdf.hold.release();
+      await vi.waitFor(() => expect(root.querySelectorAll(".tile")).toHaveLength(12));
+    });
+
+    test("eine Seite, deren Bilder sich beim Übernehmen nicht lesen lassen, zählt als Seite ohne Illustration", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(3, {}, [1, 2]);
+      await choosePdf(root, pdf);
+      pdf.failIllustrationAt = [2];
+      imagesBox(root).checked = true;
+
+      await takePdf(root);
+
+      expect(contents(root)).toEqual(["ausschnitt 1", "ausschnitt 1", "ausschnitt 1"]);
+      expect(root.querySelectorAll(".tile")).toHaveLength(3);
+    });
+
+    test("scheitert das Rendern eines Ausschnitts, wird nichts übernommen, wie bisher", async () => {
+      installServer();
+      const root = await openPage();
+      const pdf = fakePdf(3, {}, [2]);
+      await choosePdf(root, pdf);
+      imagesBox(root).checked = true;
+      pdf.render = async (number) => {
+        if (number === 2) {
+          throw new Error("kaputt");
+        }
+        return new Blob(["seite"], { type: "image/jpeg" });
+      };
+
+      buttonByText(root, "Übernehmen").click();
+
+      await vi.waitFor(() => expect(errorText(root)).toContain("Es wurde nichts übernommen."));
+      expect(root.querySelectorAll(".tile")).toHaveLength(0);
+      expect(pdfPanel(root).hidden).toBe(false);
+      expect(pdfInputOf(root).disabled).toBe(false);
+    });
+
+    test("bei einem neuen PDF ist die Checkbox wieder aus, und ohne Illustration ist sie weg", async () => {
+      installServer();
+      const root = await openPage();
+      await choosePdf(root, fakePdf(5, {}, illustrated));
+      imagesBox(root).checked = true;
+
+      await choosePdf(root, fakePdf(5, {}, illustrated));
+      expect(imagesBox(root).checked).toBe(false);
+      expect(imagesOption(root).hidden).toBe(false);
+
+      imagesBox(root).checked = true;
+      await choosePdf(root, fakePdf(5));
+      expect(imagesOption(root).hidden).toBe(true);
+      expect(imagesBox(root).checked).toBe(false);
+    });
+
+    test("Fotos stehen unverändert daneben, und die Checkbox betrifft nur das PDF", async () => {
+      installServer();
+      const root = await openPage();
+      await choose(root, [photo("a.jpg")]);
+      await choosePdf(root, fakePdf(2, {}, [2]));
+      imagesBox(root).checked = true;
+
+      await takePdf(root);
+
+      expect(order(root)).toEqual(["a.jpg", "seite-1.jpg", "seite-2.jpg"]);
+      expect(contents(root)).toEqual(["bytes", "seite 1", "ausschnitt 2"]);
     });
   });
 

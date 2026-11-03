@@ -6,6 +6,8 @@
  * Anwendung kennt nur die kleine Schnittstelle `PdfDocument`.
  */
 
+import type { Matrix } from "./crop";
+
 /** Ein PDF über dieser Größe lehnt die Seite ab (200 MiB, 1 MiB = 1024² Byte). */
 export const MAX_PDF_BYTES = 200 * 1024 * 1024;
 /** Breite, auf die jede Seite gerendert wird. */
@@ -26,11 +28,27 @@ export class PdfError extends Error {
   }
 }
 
+/** Rechteck in PDF-Einheiten: `[x0, y0, x1, y1]` mit `x0 < x1` und `y0 < y1`, `y` wächst nach oben. */
+export type PdfRect = [number, number, number, number];
+
+/** Die Illustration einer Seite („Nur die Bilder zeigen“): ihr Rechteck und die Breite des eingebetteten Bilds. */
+export interface Illustration {
+  /** Auf die Seite begrenzt. */
+  rect: PdfRect;
+  /** Breite des eingebetteten Bilds in Pixeln. */
+  pixelWidth: number;
+}
+
 /** Das, was die Importseite von einem geöffneten PDF braucht. Seiten zählen ab 1. */
 export interface PdfDocument {
   readonly pageCount: number;
-  /** Die Seite als JPEG, 1920 Pixel breit. */
-  render(pageNumber: number): Promise<Blob>;
+  /**
+   * Die Seite als JPEG. Ohne `clip` ganz, 1920 Pixel breit. Mit `clip` nur dessen Rechteck, so
+   * breit wie das eingebettete Bild, höchstens 1920 Pixel.
+   */
+  render(pageNumber: number, clip?: Illustration): Promise<Blob>;
+  /** Die Illustration der Seite; `null`, wenn sie keine hat. */
+  illustration(pageNumber: number): Promise<Illustration | null>;
   /** Der aufbereitete Text der Seite; `""`, wenn sie keinen hat. */
   text(pageNumber: number): Promise<string>;
   /** Ein Titelvorschlag aus Seite 1, den Metadaten oder dem Dateinamen; wirft nie. */
@@ -221,6 +239,122 @@ export function titleFromFilename(filename: string): string | null {
   return cleanTitle(name);
 }
 
+// ---------- Illustration ----------
+//
+// Regeln in docs/SPEC.md, „Import aus einem PDF“, Punkt „Nur die Bilder zeigen“. Die Funktion
+// kennt PDF.js nicht: Sie bekommt die Operatorliste und die Nummern der Operatoren (`OPS`).
+
+/** Ab diesem Anteil der Seitenfläche zählt ein Bild; darunter liegen Logos und Verzierungen. */
+const ILLUSTRATION_MIN_SHARE = 0.05;
+
+/** Die Nummern der Operatoren, die `findIllustration` unterscheidet (PDF.js: `OPS`). */
+export interface ImageOperators {
+  save: number;
+  restore: number;
+  transform: number;
+  paintFormXObjectBegin: number;
+  paintFormXObjectEnd: number;
+  paintImageXObject: number;
+  paintInlineImageXObject: number;
+}
+
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+
+/** Erst `inner`, dann `outer`; wie `Util.transform` in PDF.js und `ctx.transform` im Canvas. */
+function multiply(outer: Matrix, inner: Matrix): Matrix {
+  return [
+    outer[0] * inner[0] + outer[2] * inner[1],
+    outer[1] * inner[0] + outer[3] * inner[1],
+    outer[0] * inner[2] + outer[2] * inner[3],
+    outer[1] * inner[2] + outer[3] * inner[3],
+    outer[0] * inner[4] + outer[2] * inner[5] + outer[4],
+    outer[1] * inner[4] + outer[3] * inner[5] + outer[5],
+  ];
+}
+
+function isMatrix(value: unknown): value is Matrix {
+  return Array.isArray(value) && value.length === 6 && value.every((n) => Number.isFinite(n));
+}
+
+/** Breite des Bilds in Pixeln aus den Argumenten des Operators; `null`, wenn sie fehlt. */
+function imageWidth(args: unknown, inline: boolean): number | null {
+  if (!Array.isArray(args)) {
+    return null;
+  }
+  // paintImageXObject: [objId, width, height]; paintInlineImageXObject: [{ width, height, … }].
+  const width: unknown = inline ? (args[0] as { width?: unknown } | null)?.width : args[1];
+  return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : null;
+}
+
+/**
+ * Bestimmt die Illustration einer Seite aus ihrer Operatorliste (`fnArray`, `argsArray`) und
+ * dem Rechteck der Seite (`view`).
+ *
+ * Es zählen `paintImageXObject` und `paintInlineImageXObject`, keine Bildmasken. Ein Bild füllt
+ * das Einheitsquadrat unter der aktuellen Transformation, die `save`, `restore`, `transform`
+ * und Form-XObjects verfolgen. Sein Rechteck wird auf die Seite begrenzt; es zählt ab 5 % der
+ * Seitenfläche, und das größte gewinnt (bei Gleichstand das erste).
+ */
+export function findIllustration(
+  fnArray: ArrayLike<number>,
+  argsArray: ArrayLike<unknown>,
+  ops: ImageOperators,
+  view: ArrayLike<number>,
+): Illustration | null {
+  const pageLeft = Math.min(view[0], view[2]);
+  const pageRight = Math.max(view[0], view[2]);
+  const pageBottom = Math.min(view[1], view[3]);
+  const pageTop = Math.max(view[1], view[3]);
+  const minArea = ILLUSTRATION_MIN_SHARE * (pageRight - pageLeft) * (pageTop - pageBottom);
+  if (!(minArea > 0)) {
+    return null;
+  }
+
+  let ctm = IDENTITY;
+  const saved: Matrix[] = [];
+  let best: Illustration | null = null;
+  let bestArea = 0;
+  for (let index = 0; index < fnArray.length; index += 1) {
+    const op = fnArray[index];
+    const args = argsArray[index];
+    if (op === ops.save) {
+      saved.push(ctm);
+    } else if (op === ops.paintFormXObjectBegin) {
+      saved.push(ctm);
+      const matrix = Array.isArray(args) ? args[0] : null;
+      if (isMatrix(matrix)) {
+        ctm = multiply(ctm, matrix);
+      }
+    } else if (op === ops.restore || op === ops.paintFormXObjectEnd) {
+      ctm = saved.pop() ?? ctm;
+    } else if (op === ops.transform) {
+      if (isMatrix(args)) {
+        ctm = multiply(ctm, args);
+      }
+    } else if (op === ops.paintImageXObject || op === ops.paintInlineImageXObject) {
+      const pixelWidth = imageWidth(args, op === ops.paintInlineImageXObject);
+      if (pixelWidth === null) {
+        continue;
+      }
+      const [a, b, c, d, e, f] = ctm;
+      const xs = [e, a + e, c + e, a + c + e];
+      const ys = [f, b + f, d + f, b + d + f];
+      const left = Math.max(Math.min(...xs), pageLeft);
+      const right = Math.min(Math.max(...xs), pageRight);
+      const bottom = Math.max(Math.min(...ys), pageBottom);
+      const top = Math.min(Math.max(...ys), pageTop);
+      const area = (right - left) * (top - bottom);
+      // Ein Bild außerhalb der Seite hat nach dem Begrenzen keine Fläche; NaN fällt ebenfalls heraus.
+      if (!(right > left && top > bottom) || area < minArea || area <= bestArea) {
+        continue;
+      }
+      best = { rect: [left, bottom, right, top], pixelWidth };
+      bestArea = area;
+    }
+  }
+  return best;
+}
+
 // ---------- PDF.js ----------
 
 function isTextPiece(item: unknown): item is TextPiece {
@@ -258,6 +392,7 @@ export async function openPdf(file: File): Promise<PdfDocument> {
   }
   let task;
   let pdf;
+  let ops;
   try {
     // Erst hier, nie beim Start: PDF.js und sein Worker sind eigene Teile des Builds und
     // kommen vom eigenen Server.
@@ -268,6 +403,7 @@ export async function openPdf(file: File): Promise<PdfDocument> {
       import("pdfjs-dist/wasm/jbig2.wasm?url"),
     ]);
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+    ops = pdfjs.OPS;
     // Keine Adressen für Schriften oder CMaps: PDF.js holt nichts von fremden Servern.
     // `isEvalSupported` verlangt die SPEC. Aktuelle Versionen von PDF.js kennen die Option
     // nicht mehr, weil sie kein `eval` mehr benutzen; sie ignorieren sie, ihre Typen nicht.
@@ -293,14 +429,31 @@ export async function openPdf(file: File): Promise<PdfDocument> {
   return {
     pageCount: pdf.numPages,
 
-    async render(pageNumber) {
+    async render(pageNumber, clip) {
       const page = await pdf.getPage(pageNumber);
       try {
         const natural = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: RENDER_WIDTH / natural.width });
+        let viewport = page.getViewport({ scale: RENDER_WIDTH / natural.width });
+        let width = RENDER_WIDTH;
+        let height = Math.max(1, Math.round(viewport.height));
+        if (clip !== undefined) {
+          // Der Ausschnitt in Pixeln der Seite bei Maßstab 1; die Drehung der Seite steckt in
+          // `natural`. Das Canvas ist nur so groß wie der Ausschnitt, die Seite wird gegen
+          // seine linke obere Ecke verschoben.
+          const [x0, y0] = natural.convertToViewportPoint(clip.rect[0], clip.rect[1]);
+          const [x1, y1] = natural.convertToViewportPoint(clip.rect[2], clip.rect[3]);
+          width = Math.min(Math.max(1, Math.round(clip.pixelWidth)), RENDER_WIDTH);
+          const scale = width / Math.abs(x1 - x0);
+          viewport = page.getViewport({
+            scale,
+            offsetX: -Math.min(x0, x1) * scale,
+            offsetY: -Math.min(y0, y1) * scale,
+          });
+          height = Math.max(1, Math.round(Math.abs(y1 - y0) * scale));
+        }
         const canvas = document.createElement("canvas");
-        canvas.width = RENDER_WIDTH;
-        canvas.height = Math.max(1, Math.round(viewport.height));
+        canvas.width = width;
+        canvas.height = height;
         const context = canvas.getContext("2d");
         if (context === null) {
           throw new Error("kein Canvas");
@@ -319,6 +472,16 @@ export async function openPdf(file: File): Promise<PdfDocument> {
           throw new Error("kein Bild");
         }
         return blob;
+      } finally {
+        page.cleanup();
+      }
+    },
+
+    async illustration(pageNumber) {
+      const page = await pdf.getPage(pageNumber);
+      try {
+        const { fnArray, argsArray } = await page.getOperatorList();
+        return findIllustration(fnArray, argsArray, ops, page.view);
       } finally {
         page.cleanup();
       }
