@@ -4,11 +4,12 @@ import {
   closeSession,
   createSession,
   deleteBook,
+  importBooks,
   listBooks,
   login,
   logout,
 } from "../lib/api";
-import type { Book, CreatedSession } from "../lib/api";
+import type { Book, CreatedSession, ImportResult } from "../lib/api";
 import { h } from "../lib/dom";
 import { checkForUpdate, isNewerMajor, ownVersion, releaseUrl } from "../lib/version";
 
@@ -44,6 +45,22 @@ function storeSession(session: CreatedSession | null): void {
   } catch {
     // Ohne Speicher gehen die Links beim Neuladen verloren; angezeigt werden sie trotzdem.
   }
+}
+
+function importedMessage(result: ImportResult, replace: boolean): string {
+  const count = result.books.length;
+  const imported = `${count === 1 ? "1 Buch" : `${count} Bücher`} eingespielt.`;
+  return replace ? `${imported} ${result.removed} vorhandene gelöscht.` : imported;
+}
+
+function importFailure(cause: unknown): string {
+  if (cause instanceof ApiError && cause.status === 413) {
+    return "Die Sicherung ist zu groß.";
+  }
+  if (cause instanceof ApiError && cause.status === 422) {
+    return `Die Datei ist keine gültige Sicherung von read2me. ${cause.detail}`.trim();
+  }
+  return "Das Einspielen hat nicht geklappt.";
 }
 
 /** Teilt über das Teilen-Menü des Geräts, sonst über die Zwischenablage. */
@@ -280,6 +297,89 @@ export function mount(root: HTMLElement): void {
     return note;
   }
 
+  // Wie die Versionszeile bleibt der Abschnitt „Sicherung“ über alle Neuzeichnungen derselbe:
+  // Ein laufendes Einspielen und seine Meldung überstehen so ein neu gezeichnetes Regal.
+  let bookCount = 0;
+
+  function backupSection(): HTMLElement {
+    const file = h("input", { id: "backup-file", type: "file", accept: ".zip,application/zip" });
+    const replace = h("input", { id: "backup-replace", type: "checkbox" });
+    const restore = h("button", { type: "button", class: "btn primary" }, "Einspielen");
+    const status = h("p", { class: "hint", role: "status" });
+    let busy = false;
+
+    function say(text: string, failed = false): void {
+      status.className = failed ? "error" : "hint";
+      status.textContent = text;
+    }
+
+    function refresh(): void {
+      file.disabled = busy;
+      replace.disabled = busy;
+      restore.disabled = busy || (file.files?.length ?? 0) === 0;
+    }
+
+    file.addEventListener("change", refresh);
+    restore.addEventListener("click", () => {
+      const chosen = file.files?.[0];
+      if (chosen === undefined) {
+        return;
+      }
+      const replacing = replace.checked;
+      if (
+        replacing &&
+        !window.confirm(
+          `Alle ${bookCount} Bücher werden gelöscht und durch die Sicherung ersetzt. ` +
+            "Laufende Sitzungen enden. Fortfahren?",
+        )
+      ) {
+        return;
+      }
+      busy = true;
+      refresh();
+      say("Wird eingespielt …");
+      importBooks(chosen, replacing)
+        .then(
+          (result) => {
+            if (replacing) {
+              // Mit den Büchern sind auch ihre Sitzungen beendet.
+              storeSession(null);
+              session = null;
+            }
+            file.value = "";
+            replace.checked = false;
+            say(importedMessage(result, replacing));
+            return load();
+          },
+          (cause: unknown) => say(importFailure(cause), true),
+        )
+        // Erst nach dem Neuladen frei: Die Zahl in der Rückfrage soll zur Liste passen.
+        .finally(() => {
+          busy = false;
+          refresh();
+        });
+    });
+    refresh();
+
+    return h(
+      "section",
+      { class: "backup" },
+      h("h2", {}, "Sicherung"),
+      h("a", { class: "btn", href: "/api/export", download: "" }, "Alle Bücher sichern"),
+      h(
+        "div",
+        { class: "restore" },
+        h("label", { for: "backup-file" }, "Sicherung einspielen"),
+        file,
+        h("label", { class: "option", for: "backup-replace" }, replace, "Vorhandene Bücher ersetzen"),
+        restore,
+        status,
+      ),
+    );
+  }
+
+  const backup = backupSection();
+
   /** Fragt einmal je Aufruf der Seite; die Antwort blockiert nichts und kommt später dazu. */
   function startUpdateCheck(): void {
     if (updateChecked) {
@@ -304,6 +404,7 @@ export function mount(root: HTMLElement): void {
   }
 
   function showShelf(books: Book[], message = ""): void {
+    bookCount = books.length;
     const signOut = h("button", { type: "button", class: "btn" }, "Abmelden");
     signOut.addEventListener("click", () => {
       signOut.disabled = true;
@@ -328,7 +429,7 @@ export function mount(root: HTMLElement): void {
     if (session !== null) {
       view.append(sessionPanel(books, session));
     }
-    view.append(shelf, versionNote);
+    view.append(shelf, backup, versionNote);
   }
 
   async function load(): Promise<void> {

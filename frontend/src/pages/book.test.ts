@@ -23,7 +23,7 @@ function page(index: number, text: string | null, question: string | null): Page
 }
 
 /** Ein winziger Ersatz für das Backend: ein Buch, dessen Seiten sich ändern lassen. */
-function installServer(pages: Page[], loggedIn = true) {
+function installServer(pages: Page[], loggedIn = true, title = "Der Mond") {
   const server = {
     pages,
     loggedIn,
@@ -49,7 +49,7 @@ function installServer(pages: Page[], loggedIn = true) {
       if (method === "GET" && path === "/api/books/b1") {
         return json(200, {
           id: "b1",
-          title: "Der Mond",
+          title,
           page_count: server.pages.length,
           created_at: "2026-10-08T19:30:00Z",
           pages: server.pages,
@@ -698,6 +698,63 @@ describe("Mitmach-Frage nur bei Bedarf", () => {
     expect(questionLabel(root, 0).hidden).toBe(true);
     expect(addButton(root, 0).hidden).toBe(false);
     expect(field(root, 2, "question").hidden).toBe(false);
+  });
+});
+
+describe("Buch exportieren", () => {
+  function exportLink(root: HTMLElement): HTMLAnchorElement | null {
+    return (
+      [...root.querySelectorAll<HTMLAnchorElement>("a")].find(
+        (link) => link.textContent === "Buch exportieren",
+      ) ?? null
+    );
+  }
+
+  test("der Link in der Werkzeugleiste zeigt auf den Export des Buchs und lädt herunter", async () => {
+    const server = installServer([page(0, "Es war einmal.", null)]);
+    const root = newRoot();
+    mount(root);
+    await vi.waitFor(() => expect(root.querySelector("form.page-card")).not.toBeNull());
+
+    const link = exportLink(root)!;
+    expect(link.getAttribute("href")).toBe("/api/books/b1/export");
+    expect(link.hasAttribute("download")).toBe(true);
+    expect(link.classList.contains("btn")).toBe(true);
+    // Neben „Zurück zu den Büchern“, in derselben Werkzeugleiste.
+    const toolbar = root.querySelector(".toolbar")!;
+    expect(toolbar.contains(link)).toBe(true);
+    expect(toolbar.querySelector('a[href="#/"]')?.textContent).toBe("Zurück zu den Büchern");
+    // Die Seite liest die Datei nicht selbst: Der Browser lädt sie über den Link.
+    expect(server.calls.some((call) => call.path.endsWith("/export"))).toBe(false);
+  });
+
+  test("auch ein Buch ohne Seiten lässt sich exportieren", async () => {
+    installServer([]);
+    const root = newRoot();
+    mount(root);
+    await vi.waitFor(() => expect(root.textContent).toContain("noch keine Seiten"));
+
+    expect(exportLink(root)?.getAttribute("href")).toBe("/api/books/b1/export");
+  });
+
+  test("ohne Anmeldung oder bei fremdem Buch gibt es keinen Link", async () => {
+    installServer([page(0, null, null)], false);
+    const root = newRoot();
+    mount(root);
+    await vi.waitFor(() => expect(root.querySelector(".error")).not.toBeNull());
+
+    expect(exportLink(root)).toBeNull();
+  });
+
+  test("ein Titel mit HTML erscheint als Text", async () => {
+    installServer([page(0, null, null)], true, "<img src=x onerror=alert(1)>");
+    const root = newRoot();
+    mount(root);
+    await vi.waitFor(() => expect(root.querySelector("h1")).not.toBeNull());
+
+    expect(root.querySelector("h1")?.textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(root.querySelector("img[src=x]")).toBeNull();
+    expect(root.querySelector("[onerror]")).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ApiError, login } from "../lib/api";
 import { CHECK_INTERVAL_MS, LATEST_RELEASE_API, UPDATE_KEY } from "../lib/version";
 import { route } from "../main";
 import { mount } from "./home";
@@ -33,6 +34,16 @@ function installServer(books: Book[], loggedIn = false) {
     // Die Anfragen an GitHub (AP-26), mit den Optionen, und was GitHub darauf antwortet.
     github: [] as RequestInit[],
     latest: { status: 404, body: {} as unknown, gate: null as Promise<void> | null },
+    // Das Einspielen (AP-28): die Anfragen und was der Server darauf antwortet. Bei 201 legt er
+    // `created` an und löscht mit `replace` die vorhandenen Bücher; sonst bleibt alles, wie es war.
+    imports: [] as { file: FormDataEntryValue | null; replace: FormDataEntryValue | null }[],
+    importReply: {
+      status: 201,
+      /** Der Body einer Fehlerantwort; ein Text geht unverändert hinaus, alles andere als JSON. */
+      error: undefined as unknown,
+      created: [] as Book[],
+      gate: null as Promise<void> | null,
+    },
   };
   const fetchStub = vi.fn((path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
@@ -65,6 +76,22 @@ function installServer(books: Book[], loggedIn = false) {
     }
     if (method === "GET" && path === "/api/books") {
       return json(200, server.books);
+    }
+    if (method === "POST" && path === "/api/import") {
+      const form = init.body as FormData;
+      server.imports.push({ file: form.get("file"), replace: form.get("replace") });
+      const reply = server.importReply;
+      return (reply.gate ?? Promise.resolve()).then(() => {
+        if (reply.status !== 201) {
+          return typeof reply.error === "string"
+            ? new Response(reply.error, { status: reply.status })
+            : Response.json(reply.error ?? {}, { status: reply.status });
+        }
+        const replace = form.get("replace") === "true";
+        const removed = replace ? server.books.length : 0;
+        server.books = [...(replace ? [] : server.books), ...reply.created];
+        return Response.json({ books: reply.created, removed }, { status: 201 });
+      });
     }
     if (method === "DELETE" && path.startsWith("/api/books/")) {
       server.books = server.books.filter((entry) => `/api/books/${entry.id}` !== path);
@@ -659,6 +686,475 @@ describe("Version", () => {
     expect(note(root)).toContain("read2me 1.2.0");
     expect(note(root)).not.toContain("ist erschienen");
     expect(server.github).toHaveLength(0);
+  });
+});
+
+describe("Sicherung", () => {
+  const RESTORE_FAILED = "Das Einspielen hat nicht geklappt.";
+  const INVALID = "Die Datei ist keine gültige Sicherung von read2me.";
+
+  type Server = ReturnType<typeof installServer>;
+
+  async function backupOf(root: HTMLElement): Promise<HTMLElement> {
+    await vi.waitFor(() => expect(root.querySelector("section.backup")).not.toBeNull());
+    return root.querySelector<HTMLElement>("section.backup")!;
+  }
+
+  function labelled(section: HTMLElement, text: string): HTMLInputElement {
+    const label = [...section.querySelectorAll("label")].find((entry) => entry.textContent === text);
+    if (label === undefined) {
+      throw new Error(`Beschriftung „${text}“ nicht gefunden`);
+    }
+    return label.control as HTMLInputElement;
+  }
+
+  const fileField = (section: HTMLElement) => labelled(section, "Sicherung einspielen");
+  const replaceBox = (section: HTMLElement) => labelled(section, "Vorhandene Bücher ersetzen");
+  const restoreButton = (section: HTMLElement) =>
+    buttonByText(section, "Einspielen") as HTMLButtonElement;
+  const statusOf = (section: HTMLElement) => section.querySelector<HTMLElement>('[role="status"]')!;
+
+  /** Wählt eine Datei wie der Browser: `value = ""` leert die Auswahl wieder. */
+  function chooseFile(section: HTMLElement, content = "PK-Archiv", name = "meine sicherung.zip"): void {
+    const input = fileField(section);
+    let current = [new File([content], name, { type: "application/zip" })];
+    Object.defineProperty(input, "files", { get: () => current, configurable: true });
+    Object.defineProperty(input, "value", {
+      get: () => (current.length > 0 ? `C:\\fakepath\\${name}` : ""),
+      set: (next: string) => {
+        if (next === "") {
+          current = [];
+        }
+      },
+      configurable: true,
+    });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  /** Öffnet die Startseite angemeldet und wartet auf den Abschnitt. */
+  async function open(): Promise<{ root: HTMLElement; section: HTMLElement }> {
+    const root = newRoot();
+    mount(root);
+    return { root, section: await backupOf(root) };
+  }
+
+  function booksCalls(server: Server): Call[] {
+    return server.calls.filter((call) => call.method === "GET" && call.path === "/api/books");
+  }
+
+  test("die Anmeldeseite zeigt den Abschnitt nicht, die Startseite danach schon", async () => {
+    installServer([book("b1", "Der Mond", 3)]);
+    const root = newRoot();
+    mount(root);
+
+    await vi.waitFor(() => expect(root.querySelector("form.login")).not.toBeNull());
+    expect(root.querySelector(".backup")).toBeNull();
+    expect(root.textContent).not.toContain("Sicherung");
+    expect(buttonByText(root, "Alle Bücher sichern")).toBeNull();
+
+    await logIn(root, OWNER_TOKEN);
+    const section = await backupOf(root);
+    expect(section.querySelector("h2")?.textContent).toBe("Sicherung");
+  });
+
+  test("nach dem Abmelden ist der Abschnitt wieder weg", async () => {
+    installServer([book("b1", "Der Mond", 3)], true);
+    const root = newRoot();
+    mount(root);
+    await backupOf(root);
+
+    click(buttonByText(root, "Abmelden"));
+
+    await vi.waitFor(() => expect(root.querySelector("form.login")).not.toBeNull());
+    expect(root.querySelector(".backup")).toBeNull();
+  });
+
+  test("der Abschnitt steht unter der Buchliste und über der Version", async () => {
+    vi.stubEnv("VITE_READ2ME_VERSION", "1.2.0");
+    installServer([book("b1", "Der Mond", 3)], true);
+    const root = newRoot();
+    mount(root);
+    const section = await backupOf(root);
+
+    const shelf = root.querySelector(".shelf")!;
+    const version = [...root.querySelectorAll("p.hint")].find((p) => p.textContent === "read2me 1.2.0")!;
+    expect(shelf.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shelf.contains(section)).toBe(false);
+    expect(section.contains(version)).toBe(false);
+  });
+
+  test("„Alle Bücher sichern“ ist ein Link auf /api/export mit download; die Seite liest nichts", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    const { section } = await open();
+
+    const link = buttonByText(section, "Alle Bücher sichern") as HTMLAnchorElement;
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("/api/export");
+    expect(link.hasAttribute("download")).toBe(true);
+    expect(link.classList.contains("btn")).toBe(true);
+    await settle();
+    expect(server.calls.some((call) => call.path.includes("export"))).toBe(false);
+  });
+
+  test("Datei und Haken sind beschriftet; der Haken ist nicht gewählt", async () => {
+    installServer([book("b1", "Der Mond", 3)], true);
+    const { section } = await open();
+
+    expect(fileField(section).type).toBe("file");
+    expect(fileField(section).getAttribute("accept")).toBe(".zip,application/zip");
+    expect(replaceBox(section).type).toBe("checkbox");
+    expect(replaceBox(section).checked).toBe(false);
+  });
+
+  test("„Einspielen“ ist ohne Datei gesperrt und schickt nichts", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    const { section } = await open();
+
+    expect(restoreButton(section).disabled).toBe(true);
+    click(restoreButton(section));
+
+    expect(server.imports).toHaveLength(0);
+    chooseFile(section);
+    expect(restoreButton(section).disabled).toBe(false);
+  });
+
+  test("mit Datei schickt „Einspielen“ `file` und `replace=false`, ohne Rückfrage", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    const { section } = await open();
+    chooseFile(section, "PK-Archiv");
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(server.imports).toHaveLength(1));
+    const [sent] = server.imports;
+    expect(sent.replace).toBe("false");
+    const file = sent.file as File;
+    expect(file.size).toBe("PK-Archiv".length);
+    expect(file.type).toBe("application/zip");
+    // Der Name der Originaldatei geht nicht an den Server.
+    expect(file.name).toBe("read2me.zip");
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(server.calls).toContainEqual({ method: "POST", path: "/api/import", body: undefined });
+  });
+
+  test("mit Haken fragt die Seite mit der Zahl der Bücher; bei „Abbrechen“ geht nichts hinaus", async () => {
+    const server = installServer([book("b1", "Der Mond", 3), book("b2", "Die Sonne", 1)], true);
+    const { section } = await open();
+    chooseFile(section);
+    replaceBox(section).click();
+
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    click(restoreButton(section));
+
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.confirm).toHaveBeenCalledWith(
+      "Alle 2 Bücher werden gelöscht und durch die Sicherung ersetzt. " +
+        "Laufende Sitzungen enden. Fortfahren?",
+    );
+    await settle();
+    expect(server.imports).toHaveLength(0);
+    // Nichts ist gesperrt, nichts gemeldet; Datei und Haken bleiben.
+    expect(fileField(section).disabled).toBe(false);
+    expect(replaceBox(section).disabled).toBe(false);
+    expect(replaceBox(section).checked).toBe(true);
+    expect(restoreButton(section).disabled).toBe(false);
+    expect(statusOf(section).textContent).toBe("");
+  });
+
+  test("mit Haken und „OK“ schickt die Seite `replace=true`", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    const { section } = await open();
+    chooseFile(section);
+    replaceBox(section).click();
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(server.imports).toHaveLength(1));
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(server.imports[0].replace).toBe("true");
+  });
+
+  test("die Rückfrage zählt die Bücher der Liste nach einem Löschen neu", async () => {
+    installServer([book("b1", "Der Mond", 3), book("b2", "Die Sonne", 1)], true);
+    const { root, section } = await open();
+    chooseFile(section);
+    replaceBox(section).click();
+
+    click(buttonByText(root.querySelectorAll<HTMLElement>(".cover")[0], "Löschen"));
+    await vi.waitFor(() => expect(root.querySelectorAll(".cover")).toHaveLength(1));
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    click(restoreButton(section));
+
+    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining("Alle 1 Bücher"));
+  });
+
+  test("während des Einspielens sind Datei, Haken und Knopf gesperrt, und der Status steht da", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    let answer!: () => void;
+    server.importReply.gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const { section } = await open();
+    chooseFile(section);
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(server.imports).toHaveLength(1));
+    expect(fileField(section).disabled).toBe(true);
+    expect(replaceBox(section).disabled).toBe(true);
+    expect(restoreButton(section).disabled).toBe(true);
+    expect(statusOf(section).textContent).toBe("Wird eingespielt …");
+    // Ein weiterer Tipp schickt nichts.
+    click(restoreButton(section));
+    expect(server.imports).toHaveLength(1);
+
+    answer();
+
+    await vi.waitFor(() => expect(fileField(section).disabled).toBe(false));
+    expect(replaceBox(section).disabled).toBe(false);
+  });
+
+  test("ein neu gezeichnetes Regal lässt das laufende Einspielen gesperrt", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    let answer!: () => void;
+    server.importReply.gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const { root, section } = await open();
+    chooseFile(section);
+    click(restoreButton(section));
+    await vi.waitFor(() => expect(server.imports).toHaveLength(1));
+
+    // Sitzung starten zeichnet die Seite neu.
+    click(buttonByText(root, "Sitzung starten"));
+    await vi.waitFor(() => expect(root.textContent).toContain(READER_URL));
+
+    expect(root.querySelector("section.backup")).toBe(section);
+    expect(restoreButton(section).disabled).toBe(true);
+    expect(fileField(section).disabled).toBe(true);
+    expect(statusOf(section).textContent).toBe("Wird eingespielt …");
+    answer();
+    await vi.waitFor(() => expect(fileField(section).disabled).toBe(false));
+  });
+
+  test("nach Erfolg ist die Buchliste neu geladen, die Meldung nennt die Zahl", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu A", 2), book("n2", "Neu B", 1)];
+    const { root, section } = await open();
+    chooseFile(section);
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(root.textContent).toContain("Neu B"));
+    expect(root.textContent).toContain("Der Mond");
+    expect(root.textContent).toContain("Neu A");
+    expect(booksCalls(server)).toHaveLength(2);
+    const order = server.calls.map((call) => `${call.method} ${call.path}`);
+    expect(order.lastIndexOf("GET /api/books")).toBeGreaterThan(order.indexOf("POST /api/import"));
+    expect(statusOf(section).textContent).toBe("2 Bücher eingespielt.");
+    expect(statusOf(section).classList.contains("error")).toBe(false);
+    // Dieselbe Meldung steht im Abschnitt, der nach dem Neuladen auf der Seite ist.
+    expect(root.querySelector("section.backup")).toBe(section);
+  });
+
+  test("ein einzelnes Buch heißt „1 Buch eingespielt.“, ohne Haken ohne Zahl gelöschter", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    const { section } = await open();
+    chooseFile(section);
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(statusOf(section).textContent).toBe("1 Buch eingespielt."));
+  });
+
+  test("nach Erfolg sind Datei und Haken zurückgesetzt, die Bedienelemente frei", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    const { section } = await open();
+    chooseFile(section);
+    replaceBox(section).click();
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(fileField(section).disabled).toBe(false));
+    expect(replaceBox(section).disabled).toBe(false);
+    expect(replaceBox(section).checked).toBe(false);
+    // Ohne gewählte Datei ist „Einspielen“ wieder gesperrt: kein zweites Einspielen aus Versehen.
+    expect(fileField(section).value).toBe("");
+    expect(restoreButton(section).disabled).toBe(true);
+  });
+
+  test("mit Haken nennt die Meldung die gelöschten, und die gemerkte Sitzung ist vergessen", async () => {
+    const server = installServer([book("b1", "Der Mond", 3), book("b2", "Die Sonne", 1)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    const { root, section } = await open();
+    click(buttonByText(root, "Sitzung starten"));
+    await vi.waitFor(() => expect(root.textContent).toContain(READER_URL));
+    expect(sessionStorage.length).toBe(1);
+    chooseFile(section);
+    replaceBox(section).click();
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() =>
+      expect(statusOf(section).textContent).toBe("1 Buch eingespielt. 2 vorhandene gelöscht."),
+    );
+    expect(sessionStorage.length).toBe(0);
+    expect(root.querySelector(".session")).toBeNull();
+    expect(root.textContent).not.toContain(READER_URL);
+    expect(root.textContent).not.toContain("Der Mond");
+    expect(root.querySelectorAll(".cover")).toHaveLength(1);
+    // Ohne Sitzung lässt sich wieder eine starten.
+    expect(buttonByText(root, "Sitzung starten")).not.toBeNull();
+  });
+
+  test("ohne Haken bleibt die gemerkte Sitzung", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.created = [book("n1", "Neu", 2)];
+    const { root, section } = await open();
+    click(buttonByText(root, "Sitzung starten"));
+    await vi.waitFor(() => expect(root.textContent).toContain(READER_URL));
+    chooseFile(section);
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(root.textContent).toContain("Neu"));
+    expect(sessionStorage.length).toBe(1);
+    expect(root.textContent).toContain(READER_URL);
+  });
+
+  test("ein Buchtitel mit HTML aus der Sicherung erscheint als Text", async () => {
+    const server = installServer([], true);
+    server.importReply.created = [book("n1", "<img src=x onerror=alert(1)>", 2)];
+    const { root, section } = await open();
+    chooseFile(section);
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(root.querySelector(".cover strong")).not.toBeNull());
+    expect(root.querySelector(".cover strong")?.textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(root.querySelector('img[src="x"]')).toBeNull();
+    expect(root.querySelector("[onerror]")).toBeNull();
+  });
+
+  const listMessage = {
+    type: "value_error",
+    loc: ["body", "file"],
+    input: null,
+  };
+
+  test.each([
+    ["413", 413, { detail: "Request Entity Too Large" }, "Die Sicherung ist zu groß."],
+    [
+      "422 mit Liste",
+      422,
+      { detail: [{ ...listMessage, msg: "Buch 2: Kein lesbares Bild" }] },
+      `${INVALID} Buch 2: Kein lesbares Bild`,
+    ],
+    [
+      "422 mit mehreren Meldungen",
+      422,
+      { detail: [{ ...listMessage, msg: "Buch 1: A" }, { ...listMessage, msg: "Buch 2: B" }] },
+      `${INVALID} Buch 1: A; Buch 2: B`,
+    ],
+    ["422 mit Text", 422, { detail: "Nur ein Text" }, `${INVALID} Nur ein Text`],
+    ["422 ohne Meldung", 422, {}, INVALID],
+    ["422 ohne lesbaren Body", 422, "{kaputt", INVALID],
+    ["500", 500, {}, RESTORE_FAILED],
+    ["404 (nicht angemeldet)", 404, { detail: "Not Found" }, RESTORE_FAILED],
+  ])("%s zeigt ihre Meldung, nichts ist geändert und die Bedienelemente sind frei", async (_name, status, error, message) => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.status = status;
+    server.importReply.error = error;
+    const { root, section } = await open();
+    click(buttonByText(root, "Sitzung starten"));
+    await vi.waitFor(() => expect(root.textContent).toContain(READER_URL));
+    chooseFile(section);
+    replaceBox(section).click();
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(statusOf(section).textContent).toBe(message));
+    expect(statusOf(section).classList.contains("error")).toBe(true);
+    await vi.waitFor(() => expect(fileField(section).disabled).toBe(false));
+    expect(replaceBox(section).disabled).toBe(false);
+    expect(restoreButton(section).disabled).toBe(false);
+    // Die Datei bleibt gewählt, damit sich der Versuch wiederholen lässt.
+    expect(fileField(section).value).not.toBe("");
+    // Nichts ist geändert: Bücher, Liste und Sitzung stehen wie vorher.
+    expect(server.books.map((entry) => entry.id)).toEqual(["b1"]);
+    expect(booksCalls(server)).toHaveLength(1);
+    expect(sessionStorage.length).toBe(1);
+    expect(root.textContent).toContain(READER_URL);
+  });
+
+  test("ein Netzfehler meldet „nicht geklappt“ und gibt die Bedienelemente frei", async () => {
+    installServer([book("b1", "Der Mond", 3)], true);
+    const { section } = await open();
+    const stub = vi.mocked(fetch);
+    const before = stub.getMockImplementation()!;
+    stub.mockImplementation((path, init) =>
+      path === "/api/import" ? Promise.reject(new TypeError("Failed to fetch")) : before(path, init),
+    );
+    chooseFile(section);
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(statusOf(section).textContent).toBe(RESTORE_FAILED));
+    expect(fileField(section).disabled).toBe(false);
+    expect(restoreButton(section).disabled).toBe(false);
+  });
+
+  test("nach einem Fehler gelingt der zweite Versuch, die Fehlermeldung ist dann weg", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.status = 422;
+    server.importReply.error = { detail: "Nur ein Text" };
+    const { section } = await open();
+    chooseFile(section);
+    click(restoreButton(section));
+    await vi.waitFor(() => expect(statusOf(section).classList.contains("error")).toBe(true));
+
+    server.importReply.status = 201;
+    server.importReply.created = [book("n1", "Neu", 2)];
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(statusOf(section).textContent).toBe("1 Buch eingespielt."));
+    expect(statusOf(section).classList.contains("error")).toBe(false);
+    expect(server.imports).toHaveLength(2);
+  });
+
+  test("eine Meldung des Servers mit HTML erscheint als Text", async () => {
+    const server = installServer([book("b1", "Der Mond", 3)], true);
+    server.importReply.status = 422;
+    server.importReply.error = { detail: [{ msg: "<img src=x onerror=alert(1)>" }] };
+    const { root, section } = await open();
+    chooseFile(section);
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() =>
+      expect(statusOf(section).textContent).toBe(`${INVALID} <img src=x onerror=alert(1)>`),
+    );
+    expect(root.querySelector('img[src="x"]')).toBeNull();
+    expect(root.querySelector("[onerror]")).toBeNull();
+  });
+
+  test("ApiError hat standardmäßig keine Meldung; andere Aufrufe lesen keine", async () => {
+    expect(new ApiError(404).detail).toBe("");
+    expect(new ApiError(422, "Text").detail).toBe("Text");
+
+    // Eine Anmeldung, die mit 422 scheitert, trägt keine Meldung: Nur das Einspielen liest sie.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(Response.json({ detail: "Geheim" }, { status: 422 }))),
+    );
+    await expect(login("x")).rejects.toMatchObject({ status: 422, detail: "" });
   });
 });
 

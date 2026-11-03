@@ -307,8 +307,13 @@ export function mount(root: HTMLElement): void {
   }
 
   function showBook(book: BookWithPages): void {
+    const exportLink = h(
+      "a",
+      { class: "btn", href: `/api/books/${encodeURIComponent(book.id)}/export`, download: "" },
+      "Buch exportieren",
+    );
     view.replaceChildren(
-      h("div", { class: "toolbar" }, back),
+      h("div", { class: "toolbar" }, back, exportLink),
       h("h1", {}, book.title),
     );
     if (book.pages.length === 0) {

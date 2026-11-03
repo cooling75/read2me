@@ -2,11 +2,14 @@
 
 export class ApiError extends Error {
   readonly status: number;
+  /** Die Meldung des Servers, wo ein Aufruf sie ausliest (`importBooks` bei 422); sonst leer. */
+  readonly detail: string;
 
-  constructor(status: number) {
+  constructor(status: number, detail = "") {
     super(`HTTP ${status}`);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -35,6 +38,11 @@ export interface CreatedSession {
   session_id: string;
   reader_url: string;
   invite_url: string;
+}
+
+export interface ImportResult {
+  books: Book[];
+  removed: number;
 }
 
 async function request(
@@ -115,6 +123,42 @@ export async function updatePage(
 export async function recognizePage(pageId: string): Promise<string> {
   const response = await request("POST", `/api/pages/${encodeURIComponent(pageId)}/ocr`);
   return ((await response.json()) as { text: string }).text;
+}
+
+/** Die Meldung aus dem Body einer 422-Antwort: `detail` als Text, bei einer Liste die `msg`. */
+async function validationDetail(response: Response): Promise<string> {
+  try {
+    const { detail } = (await response.json()) as { detail?: unknown };
+    if (typeof detail === "string") {
+      return detail;
+    }
+    if (Array.isArray(detail)) {
+      return detail
+        .map((entry: unknown) => (entry as { msg?: unknown } | null)?.msg)
+        .filter((msg): msg is string => typeof msg === "string")
+        .join("; ");
+    }
+  } catch {
+    // Kein lesbarer Body: dann gibt es keine Meldung.
+  }
+  return "";
+}
+
+/**
+ * Spielt eine Sicherung ein. Der Dateiname ist fest: Der Name der Originaldatei geht nicht an
+ * den Server. Bei 422 trägt der `ApiError` die Meldung des Servers als `detail`.
+ */
+export async function importBooks(file: Blob, replace: boolean): Promise<ImportResult> {
+  const form = new FormData();
+  form.append("file", file, "read2me.zip");
+  form.append("replace", replace ? "true" : "false");
+  // Nicht über `request`: Das wirft, bevor sich der Body der Antwort lesen lässt.
+  const response = await fetch("/api/import", { method: "POST", body: form });
+  if (!response.ok) {
+    const detail = response.status === 422 ? await validationDetail(response) : "";
+    throw new ApiError(response.status, detail);
+  }
+  return (await response.json()) as ImportResult;
 }
 
 export async function createSession(bookId: string): Promise<CreatedSession> {

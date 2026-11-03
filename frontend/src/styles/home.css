@@ -304,6 +304,72 @@ label {
   overflow-wrap: anywhere;
 }
 
+/* ---------- Sicherung ---------- */
+
+.backup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.backup .restore {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.backup .restore > * {
+  min-width: 0;
+}
+
+.backup .restore > p {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.backup input[type="file"] {
+  padding: 6px;
+}
+
+.backup input[type="file"]::file-selector-button {
+  min-height: 44px;
+  margin-right: 12px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.backup .option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin: 0;
+}
+
+.backup .option input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--lamp);
+}
+
+.backup input:disabled {
+  opacity: 0.45;
+}
+
 /* ---------- Texte und Fragen ---------- */
 
 .pages {

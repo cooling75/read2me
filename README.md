@@ -181,6 +181,19 @@ bleiben dieselben.
 Ansichten „Das Vorlesen ist zu Ende.“, und die Links gelten nicht mehr. Ohne
 Beenden laufen sie nach vier Stunden ab.
 
+**Bücher sichern.** Auf der Startseite lädt „Alle Bücher sichern“ eine
+ZIP-Datei mit allen Büchern herunter: mit Seiten, Vorlesetexten und
+Mitmach-Fragen, ohne Sitzungen und Links. Bei einem einzelnen Buch macht
+„Buch exportieren“ (neben „Zurück zu den Büchern“) dasselbe nur für dieses
+Buch; so lässt sich ein Buch mit einer anderen Familie teilen. Zum Einspielen
+unter „Sicherung einspielen“ die ZIP-Datei wählen und „Einspielen“ tippen, auch
+in einer anderen read2me-Instanz. Das Einspielen ergänzt nur: Die Bücher aus der
+Datei kommen zu den vorhandenen dazu, und wer dieselbe Datei zweimal einspielt,
+hat jedes Buch doppelt. Mit dem Haken „Vorhandene Bücher ersetzen“ löscht
+read2me die vorhandenen Bücher und beendet laufende Sitzungen, aber erst, wenn
+das Einspielen geklappt hat; vorher fragt es nach. Scheitert das Einspielen,
+bleibt alles, wie es war.
+
 ## Betrieb
 
 **Aktualisieren.** Am einfachsten steht in `.env` das Tag der Hauptversion:
@@ -218,7 +231,9 @@ scripts/backup.sh
 ```
 
 Das Archiv enthält alle Fotos und gehört an einen zweiten Ort außerhalb des
-Servers.
+Servers. Die ZIP-Datei aus „Alle Bücher sichern“ (siehe „Bücher sichern“)
+enthält nur die Bücher, `scripts/backup.sh` dagegen die ganze Instanz mit
+Sitzungen.
 
 **Zurückspielen.** Ersetzt nach einer Rückfrage alle Daten der Instanz durch
 das Archiv:
