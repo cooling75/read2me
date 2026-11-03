@@ -888,7 +888,23 @@ describe("Sicherung", () => {
     vi.mocked(window.confirm).mockReturnValueOnce(false);
     click(restoreButton(section));
 
-    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining("Alle 1 Bücher"));
+    expect(window.confirm).toHaveBeenLastCalledWith(
+      "Das vorhandene Buch wird gelöscht und durch die Sicherung ersetzt. " +
+        "Laufende Sitzungen enden. Fortfahren?",
+    );
+  });
+
+  test("ohne vorhandene Bücher fragt das Ersetzen nicht und schickt replace=true", async () => {
+    const server = installServer([], true);
+    const { section } = await open();
+    chooseFile(section);
+    replaceBox(section).click();
+
+    click(restoreButton(section));
+
+    await vi.waitFor(() => expect(server.imports).toHaveLength(1));
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(server.imports[0].replace).toBe("true");
   });
 
   test("während des Einspielens sind Datei, Haken und Knopf gesperrt, und der Status steht da", async () => {

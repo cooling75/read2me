@@ -47,6 +47,12 @@ function storeSession(session: CreatedSession | null): void {
   }
 }
 
+function replaceQuestion(count: number): string {
+  const deleted =
+    count === 1 ? "Das vorhandene Buch wird gelöscht" : `Alle ${count} Bücher werden gelöscht`;
+  return `${deleted} und durch die Sicherung ersetzt. Laufende Sitzungen enden. Fortfahren?`;
+}
+
 function importedMessage(result: ImportResult, replace: boolean): string {
   const count = result.books.length;
   const imported = `${count === 1 ? "1 Buch" : `${count} Bücher`} eingespielt.`;
@@ -326,13 +332,8 @@ export function mount(root: HTMLElement): void {
         return;
       }
       const replacing = replace.checked;
-      if (
-        replacing &&
-        !window.confirm(
-          `Alle ${bookCount} Bücher werden gelöscht und durch die Sicherung ersetzt. ` +
-            "Laufende Sitzungen enden. Fortfahren?",
-        )
-      ) {
+      // Ohne vorhandene Bücher löscht das Ersetzen nichts; dann gibt es nichts zu fragen.
+      if (replacing && bookCount > 0 && !window.confirm(replaceQuestion(bookCount))) {
         return;
       }
       busy = true;
