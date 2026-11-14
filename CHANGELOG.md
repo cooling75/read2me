@@ -5,6 +5,24 @@ einer Hauptversion genügt für ein Update das neue Image (siehe „Aktualisiere
 im [README](README.md)). Die Zeile „Beim Update zu tun“ sagt, ob darüber
 hinaus etwas nötig ist.
 
+## 1.3.0 – 14. November 2026
+
+- Bücher sichern: Auf der Startseite lädt „Alle Bücher sichern“ eine ZIP-Datei
+  mit allen Büchern samt Texten und Fragen herunter, auf der Buchseite „Buch
+  exportieren“ ein einzelnes. „Sicherung einspielen“ legt die Bücher daraus
+  neu an, auch in einer anderen Instanz; auf Wunsch ersetzt es die
+  vorhandenen.
+- PDF-Import: „Nur die Bilder zeigen“ für Vorlesegeschichten. Das Kind sieht
+  nur die Illustrationen, groß; Seiten ohne Illustration zeigen das vorige
+  Bild weiter. Der Text bleibt beim Vorleser.
+- Vorlesen: Nach dem Umblättern beginnt der Text wieder oben.
+- Die Startseite zeigt die laufende Version und weist auf eine neuere hin.
+  Dafür fragt der Browser höchstens einmal am Tag bei GitHub nach; dabei sieht
+  GitHub die Adresse der Instanz. Solange das Repo privat ist, erscheint kein
+  Hinweis.
+
+**Beim Update zu tun:** nichts.
+
 ## 1.2.0 – 1. November 2026
 
 - PDF-Import: read2me schlägt den Titel vor, meist die größte Schrift auf der
