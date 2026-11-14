@@ -96,7 +96,7 @@ Ideen, die noch kein Paket haben:
 
 ## Nächstes Paket starten
 
-Voraussetzungen: `uv`, Node 24 und Docker.
+Voraussetzungen: `uv`, Node 26 und Docker.
 
 Als Nächstes dran ist ein offenes Paket aus der Tabelle oben, dessen
 Abhängigkeiten erledigt sind (siehe „Reihenfolge“). Am Beispiel AP-16:

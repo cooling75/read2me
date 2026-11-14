@@ -45,6 +45,16 @@
         "github-runner"
       ],
       "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Eine neue Hauptversion von TypeScript braucht passende Werkzeuge (typescript-eslint). Sie erscheint im Dependency Dashboard, ein PR erst nach Freigabe dort.",
+      "matchDepNames": [
+        "typescript"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
     }
   ]
 }
