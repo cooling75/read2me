@@ -48,6 +48,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 
 | Version | Datum | Commit | Hinweis |
 | --- | --- | --- | --- |
+| `v1.3.0` | 14. November 2026 | `e7cc3bb` | AP-26 bis AP-30: Sicherung der Bücher als ZIP (alle oder eines, Einspielen mit und ohne Ersetzen), „Nur die Bilder zeigen“ beim PDF-Import, Text beginnt nach dem Umblättern oben, Version auf der Startseite mit Hinweis auf neuere. Erstes Release, das seine Version kennt. Release-Kette auf GitHub grün. |
 | `v1.2.0` | 1. November 2026 | `5e813cb` | AP-19 bis AP-25: Titelvorschlag beim PDF-Import, „Kopfzeilen entfernen“, Mitmach-Frage nur bei Bedarf, Image ohne `uv` (76 MB kleiner), WebSocket-Nachrichten höchstens 4096 Byte, Durchlauf gegen das Image in der CI. Release-Kette auf GitHub grün. |
 | `v1.1.1` | 12. Oktober 2026 | `5e7d0f6` | Behebt die Startseite: Seit `v1.1.0` legte sich die Bücherliste über alles und verdeckte die Links einer gestarteten Sitzung (AP-18 Nacharbeit `568df58`). |
 | `v1.1.0` | 12. Oktober 2026 | `ab89cd0` | Bücherregal, gefahrlose Updates, Favicon, Bilderbuch-Seiten auf der Importseite; Link-Import entfernt. Erstes Release mit Update-Test gegen `v1.0.0`, Notizen aus `CHANGELOG.md` und Image-Tag `:1`. |
