@@ -22,7 +22,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-7](ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | erledigt (`8ed67cb`); auf dem Server offen: HTTPS, WebSocket durch Traefik |
 | [AP-8](ap/AP-8-betrieb.md) | Betriebsminimum | erledigt (`c16e632`) |
 | [AP-9](ap/AP-9-protokoll.md) | Ereignisprotokoll | erledigt (`4174a78`) |
-| [AP-10](ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen; am 15. November 2026 an den heutigen Stand angepasst |
+| [AP-10](ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | erledigt (`6bdaf4d`); 17 Tests gegen einen Stapel mit Caddy und `localhost`, lokal mit `CI=true` grün, auch mit AP-31 zusammen. Gegenprobe: Mit `trusted_proxies` im Caddyfile scheitert der Test zu `X-Forwarded-For`. Offen, von dir zu prüfen: frischer Server mit echter Domain, Zertifikat von Let's Encrypt, Sitzung fünf Minuten ohne Umblättern |
 | [AP-11](ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
 | [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün, Test-Release `v0.0.1` durchgelaufen und wieder entfernt |
 | [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | erledigt (`341f763`); im Container geprüft: Erkennung einer echten Seite, 404 ohne Anmeldung, 503 ohne Tesseract, Logs ohne Text |
@@ -43,7 +43,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | erledigt (`3181643`, Nacharbeit `e26b1c6`); in Chromium bei 375 Pixeln gegen einen Container geprüft: Download aller Bücher und eines Buchs, Einspielen der heruntergeladenen Datei, Ersetzen. Die Nacharbeit bringt die Rückfrage in die Einzahl und lässt sie ohne Bücher weg |
 | [AP-29](ap/AP-29-umblaettern-oben.md) | Nach dem Umblättern oben weiterlesen | erledigt (`f15ba3c`); von der Sitzung in Chromium bei 375 Pixeln geprüft |
 | [AP-30](ap/AP-30-pdf-nur-bilder.md) | PDF: nur die Bilder zeigen | erledigt (`a786da5`); in Chromium mit „Der Gruselpusel“ gegen einen Container geprüft: Ausschnitte ohne Logo und Text, Seiten ohne Illustration mit dem vorigen Bild. Grenze der Regel: Auf Seite 5 ist ein breites Zierband (13 % der Fläche) das größte Bild; solche Seiten im Editor entfernen |
-| [AP-31](ap/AP-31-upload-anmeldung.md) | Seiten-Upload erst nach der Anmeldung | offen |
+| [AP-31](ap/AP-31-upload-anmeldung.md) | Seiten-Upload erst nach der Anmeldung | erledigt (`86a3b1d`); im Container geprüft: 60 MiB ohne Anmeldung ergeben 404, ohne dass der Server den Body liest (vorher 400 nach dem Lesen). Durchlauf gegen das Image grün |
 
 ## Releases
 
