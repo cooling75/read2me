@@ -259,7 +259,7 @@ class ComposeConfigTests(unittest.TestCase):
     def test_image_from_read2me_image_or_local_default(self) -> None:
         commented = env_with().replace("READ2ME_IMAGE=", "#READ2ME_IMAGE=")
         cases = {
-            "aus .env": (env_with(), "ghcr.io/cooling75/read2me:1.0.0"),
+            "aus .env": (env_with(), "ghcr.io/cooling75/read2me:1"),
             "auskommentiert": (commented, "read2me:local"),
             "leer": (env_with(READ2ME_IMAGE=""), "read2me:local"),
         }

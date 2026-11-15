@@ -22,7 +22,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-7](ap/AP-7-deployment.md) | Deployment hinter vorhandenem Reverse Proxy | erledigt (`8ed67cb`); auf dem Server offen: HTTPS, WebSocket durch Traefik |
 | [AP-8](ap/AP-8-betrieb.md) | Betriebsminimum | erledigt (`c16e632`) |
 | [AP-9](ap/AP-9-protokoll.md) | Ereignisprotokoll | erledigt (`4174a78`) |
-| [AP-10](ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen |
+| [AP-10](ap/AP-10-all-in-one.md) | All-in-One-Betrieb mit Caddy (optional) | offen; am 15. November 2026 an den heutigen Stand angepasst |
 | [AP-11](ap/AP-11-owner-bereich.md) | Owner-Bereich | erledigt (`00e8eee`); 375 Pixel Breite von Hand geprüft |
 | [AP-12](ap/AP-12-ci-releases.md) | CI und Releases | erledigt (`5840929`); CI auf GitHub grün, Test-Release `v0.0.1` durchgelaufen und wieder entfernt |
 | [AP-13](ap/AP-13-texterkennung.md) | Texterkennung | erledigt (`341f763`); im Container geprüft: Erkennung einer echten Seite, 404 ohne Anmeldung, 503 ohne Tesseract, Logs ohne Text |
@@ -43,6 +43,7 @@ Pakete gepflegt (siehe `docs/arbeitsweise.md`).
 | [AP-28](ap/AP-28-sicherung-oberflaeche.md) | Sicherung der Bücher: Oberfläche | erledigt (`3181643`, Nacharbeit `e26b1c6`); in Chromium bei 375 Pixeln gegen einen Container geprüft: Download aller Bücher und eines Buchs, Einspielen der heruntergeladenen Datei, Ersetzen. Die Nacharbeit bringt die Rückfrage in die Einzahl und lässt sie ohne Bücher weg |
 | [AP-29](ap/AP-29-umblaettern-oben.md) | Nach dem Umblättern oben weiterlesen | erledigt (`f15ba3c`); von der Sitzung in Chromium bei 375 Pixeln geprüft |
 | [AP-30](ap/AP-30-pdf-nur-bilder.md) | PDF: nur die Bilder zeigen | erledigt (`a786da5`); in Chromium mit „Der Gruselpusel“ gegen einen Container geprüft: Ausschnitte ohne Logo und Text, Seiten ohne Illustration mit dem vorigen Bild. Grenze der Regel: Auf Seite 5 ist ein breites Zierband (13 % der Fläche) das größte Bild; solche Seiten im Editor entfernen |
+| [AP-31](ap/AP-31-upload-anmeldung.md) | Seiten-Upload erst nach der Anmeldung | offen |
 
 ## Releases
 
@@ -78,11 +79,6 @@ Ideen, die noch kein Paket haben:
   gemeinsame Bundle auch die Owner-Seiten trifft. AP-25 verlässt sich darauf.
   Abhilfe: dieselbe Regel in `home.css`, damit die Owner-Seiten nicht von den
   Stilen der Leseansicht abhängen. Gefunden von der Sitzung zu AP-25.
-- **Upload von Seiten vor der Anmeldung:** `POST /api/books/{book_id}/pages`
-  nimmt wie früher `POST /api/import` den Body an, bevor es die Anmeldung
-  prüft, bis 50 MiB je Anfrage (SPEC, Grenze des Bodys). Dieselbe Abhilfe wie
-  in der Nacharbeit zu AP-27: keine Parameter aus dem Body, das Formular erst
-  nach der Anmeldung lesen.
 - **Zahl der Einträge beim Einspielen:** `zipfile` liest das ganze
   Inhaltsverzeichnis in den Speicher. Ein präpariertes Archiv mit Millionen
   Einträgen kostet viel Speicher. Seit der Nacharbeit zu AP-27 kann das nur
@@ -131,14 +127,17 @@ AP-0 ── AP-1 ── AP-2 ──┬── AP-5 ──┬── AP-4 ──┬
                        │                      │                      └── AP-24 ── AP-30
                        │                      └── AP-13 ── AP-23 ── AP-25
                        └── AP-7 ──┬── AP-10
-                                  └── AP-12 ── AP-16 ── AP-26 ── AP-27 ── AP-28
+                                  └── AP-12 ── AP-16 ── AP-26 ── AP-27 ──┬── AP-28
+                                                                         └── AP-31
 ```
 
 AP-6 braucht AP-3 und AP-4. AP-8 braucht AP-4 und AP-7. AP-13 braucht
 zusätzlich AP-12, weil es die CI ändert.
 AP-16 braucht AP-1, AP-8 und AP-12, alle erledigt.
 AP-17 braucht AP-4, AP-5 und AP-9; AP-18 braucht AP-17 und AP-6.
-AP-10 ist optional und nur für Instanzen ohne eigenen Reverse Proxy.
+AP-10 ist optional und nur für Instanzen ohne eigenen Reverse Proxy. Es
+braucht außer AP-7 auch AP-8, weil die Sicherungsskripte auf beiden Wegen
+gelten.
 AP-19 bis AP-23 hängen nur von erledigten Paketen ab. AP-19 und AP-20 ändern
 beide `Dockerfile` und `scripts/tests/test_deploy.py`, AP-21 und AP-23 beide
 `frontend/src/pages/book.ts`; wer als Zweiter fertig wird, braucht vor dem
@@ -151,6 +150,8 @@ AP-26 braucht außerdem AP-8, AP-11 und AP-20, alle erledigt.
 AP-27 braucht AP-2, AP-8 und AP-26; AP-28 folgt nach AP-27.
 AP-29 ändert nur `read.ts` und läuft parallel zu AP-27 und AP-28.
 AP-30 ändert `lib/pdf.ts` und `import.ts` und läuft parallel zu AP-28.
+AP-31 braucht AP-2, AP-8 und AP-27. AP-10 und AP-31 teilen keine Datei und
+laufen parallel.
 
 ## Wegweiser
 

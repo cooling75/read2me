@@ -5,6 +5,7 @@
 [![Image](https://img.shields.io/badge/Image-ghcr.io%2Fcooling75%2Fread2me-2496ED?logo=docker&logoColor=white)](https://github.com/cooling75/read2me/pkgs/container/read2me)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-ohne%20Framework-3178C6?logo=typescript&logoColor=white)](frontend/package.json)
+[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green)](LICENSE)
 
 Gemeinsam ein Bilderbuch anschauen, während einer vorliest, auf zwei Geräten
 und über beliebige Entfernung. Den Ton macht ihr per Telefon oder Videoanruf;
@@ -74,7 +75,7 @@ Sitzung läuft.
    | `PROXY_NETWORK` | Docker-Netzwerk, in dem Traefik läuft |
    | `TRAEFIK_ENTRYPOINT` | Entrypoint für HTTPS aus der Traefik-Konfiguration, etwa `websecure` |
    | `TRAEFIK_CERTRESOLVER` | Certresolver aus der Traefik-Konfiguration, etwa `letsencrypt` |
-   | `READ2ME_IMAGE` | Fertiges Image einer Version, etwa `ghcr.io/cooling75/read2me:1.0.0`; leer lassen, um selbst zu bauen |
+   | `READ2ME_IMAGE` | Fertiges Image: `ghcr.io/cooling75/read2me:1` ist immer die neueste Version 1.x, eine feste Version etwa `ghcr.io/cooling75/read2me:1.3.0`; leer lassen, um selbst zu bauen |
    | `INVITE_TTL_HOURS` | Gültigkeit der Links in Stunden, Standard 4 |
 
    `DATA_DIR` und `FORWARDED_ALLOW_IPS` bleiben, wie sie sind. Einen
@@ -269,3 +270,7 @@ keine Token, keine Buchtitel und keine IP-Adressen.
 - [docs/entwicklung.md](docs/entwicklung.md): Stand der Entwicklung, für alle,
   die mitbauen
 - [docs/SPEC.md](docs/SPEC.md): technische Spezifikation
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).

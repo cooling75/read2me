@@ -219,13 +219,13 @@ im Verzeichnis des Buchs.
 Der Body einer Anfrage ist höchstens 50 MiB groß bei
 `POST /api/books/{book_id}/pages`, höchstens 2 GiB bei `POST /api/import`,
 sonst höchstens 1 MiB. Gezählt werden die
-tatsächlich gelesenen Bytes; darüber bricht der Server mit 413 ab. Bei
-`POST /api/books/{book_id}/pages` gilt die Grenze auch ohne Anmeldung, denn
-FastAPI liest den Body vor der Anmeldeprüfung. Ein Upload trägt damit
-höchstens drei Bilder in voller Größe. `POST /api/import` prüft die Anmeldung
-dagegen, bevor es den Body liest: Ohne gültige Anmeldung antwortet es mit
-404 und nimmt nichts vom Upload an. Ein neuer Endpunkt mit großer Grenze
-braucht dieselbe Reihenfolge.
+tatsächlich gelesenen Bytes; darüber bricht der Server mit 413 ab. Ein Upload
+von Seiten trägt damit höchstens drei Bilder in voller Größe.
+`POST /api/books/{book_id}/pages` und `POST /api/import` prüfen die Anmeldung,
+bevor sie den Body lesen: Ohne gültige Anmeldung antworten sie mit 404 und
+nehmen nichts vom Upload an (AP-31). Ein neuer Endpunkt mit großer Grenze
+braucht dieselbe Reihenfolge. Bei den übrigen Endpunkten mit Body liest
+FastAPI ihn vor der Anmeldeprüfung, höchstens 1 MiB.
 
 ## Antwortformate
 
