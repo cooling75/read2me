@@ -12,10 +12,10 @@ import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, BinaryIO
+from typing import BinaryIO
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -129,7 +129,7 @@ def _too_large() -> HTTPException:
     return HTTPException(status_code=413)
 
 
-def _file_size(upload: UploadFile) -> int:
+def _file_size(upload: StarletteUploadFile) -> int:
     upload.file.seek(0, os.SEEK_END)
     size = upload.file.tell()
     upload.file.seek(0)
@@ -286,13 +286,39 @@ def _import_books(engine: Engine, owner_id: str, source: BinaryIO, replace: bool
 
 
 @router.post("/api/books/{book_id}/pages", status_code=201)
-def upload_pages(
-    book_id: str,
-    files: Annotated[list[UploadFile], File()],
-    owner_id: OwnerId,
-    db: Db,
+async def upload_pages(book_id: str, request: Request, owner_id: OwnerId) -> BookWithPagesOut:
+    # Keine Parameter aus dem Body, wie bei `import_books`: Nur so prüft FastAPI die Anmeldung,
+    # bevor es den Body liest. Ohne Anmeldung kommt 404, und vom Upload wird nichts angenommen
+    # (docs/SPEC.md, AP-31). Danach prüfen wir das Formular, dann erst das Buch.
+    async with request.form() as form:
+        entries = form.getlist("files")
+        if not entries:
+            raise _validation_error(("body", "files"), "Field required")
+        uploads = [entry for entry in entries if isinstance(entry, StarletteUploadFile)]
+        if len(uploads) != len(entries):
+            raise RequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "files", position),
+                        "msg": f"Expected UploadFile, received: {type(entry)}",
+                        "input": None,
+                    }
+                    for position, entry in enumerate(entries)
+                    if not isinstance(entry, StarletteUploadFile)
+                ]
+            )
+        # Die Arbeit selbst blockiert; sie läuft wie jeder synchrone Endpunkt im Threadpool.
+        return await run_in_threadpool(
+            _upload_pages, request.app.state.engine, owner_id, book_id, uploads
+        )
+
+
+def _upload_pages(
+    engine: Engine, owner_id: str, book_id: str, files: list[StarletteUploadFile]
 ) -> BookWithPagesOut:
-    with _write_lock:
+    # Die Sperre kommt erst hier, wenn der Body ganz gelesen ist.
+    with DbSession(engine) as db, _write_lock:
         book = repo.get_book(db, owner_id, book_id)
         if book is None:
             raise not_found()

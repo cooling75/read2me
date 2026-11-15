@@ -1,5 +1,7 @@
+import asyncio
 import io
 import os
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -10,6 +12,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlmodel import Session as DbSession
 from sqlmodel import select
+from starlette.types import Message
 
 from app import images
 from app import repository as repo
@@ -225,6 +228,131 @@ def test_upload_without_files_is_rejected_with_422(client: TestClient) -> None:
     book_id = _create_book(client)
     response = client.post(f"/api/books/{book_id}/pages", headers=AUTH)
     assert response.status_code == 422
+
+
+def _receive_count(path: str, app_headers: list[tuple[bytes, bytes]]) -> tuple[int, int]:
+    """Schickt einen großen Upload direkt über ASGI und zählt, wie oft die Anwendung liest.
+
+    Der TestClient liest den ganzen Body, bevor die Anwendung ihn sieht. Ob sie ihn ohne
+    Anmeldung liest, zeigt nur der direkte Aufruf. Nach dem Muster in `test_archive.py`.
+    """
+    chunk = b"x" * MiB
+    calls = 0
+
+    async def receive() -> Message:
+        nonlocal calls
+        calls += 1
+        return {"type": "http.request", "body": chunk, "more_body": calls < 64}
+
+    status = 0
+
+    async def send(message: Message) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"testserver"),
+            (b"content-type", b"multipart/form-data; boundary=grenze"),
+            *app_headers,
+        ],
+        "client": ("127.0.0.1", 50000),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(app(scope, receive, send))
+    return status, calls
+
+
+def _session_token(client: TestClient, book_id: str) -> str:
+    """Startet eine Sitzung und liefert den Token des Vorlesers."""
+    response = client.post("/api/sessions", json={"book_id": book_id}, headers=AUTH)
+    assert response.status_code == 201
+    token: str = response.json()["reader_url"].rsplit("/", 1)[1]
+    return token
+
+
+def test_upload_without_login_or_with_a_session_token_answers_404_before_reading_the_body(
+    client: TestClient, data_dir: Path
+) -> None:
+    # Sonst legt jeder ohne Anmeldung bis zu 50 MiB auf die Platte, bevor 404 kommt (AP-31).
+    book_id = _create_book(client)
+    assert _upload(client, book_id, [_jpeg()]).status_code == 201
+    path = f"/api/books/{book_id}/pages"
+    token = _session_token(client, book_id).encode()
+
+    for app_headers in ([], [(b"authorization", b"Bearer " + token)]):
+        status, calls = _receive_count(path, app_headers)
+        assert (status, calls) == (404, 0)
+
+    assert _stored(data_dir, book_id) == _page_files(1)
+    assert _book(client, book_id)["page_count"] == 1
+
+    # Gegenprobe: Mit Anmeldung liest die Anwendung den Body.
+    status, calls = _receive_count(path, [(b"authorization", AUTH["Authorization"].encode())])
+    assert calls > 0
+    assert status != 404
+
+
+def test_upload_with_unreadable_multipart_answers_400_with_login_and_404_without(
+    client: TestClient,
+) -> None:
+    book_id = _create_book(client)
+    url = f"/api/books/{book_id}/pages"
+    multipart = {"Content-Type": "multipart/form-data; boundary=x"}
+
+    with_login = client.post(url, content=b"kaputt", headers={**AUTH, **multipart})
+    without_login = client.post(url, content=b"kaputt", headers=multipart)
+
+    assert with_login.status_code == 400
+    assert without_login.status_code == 404
+
+
+def test_upload_without_files_answers_422_even_for_an_unknown_book(client: TestClient) -> None:
+    book_id = _create_book(client)
+
+    for url in (f"/api/books/{book_id}/pages", f"/api/books/{uuid.uuid4()}/pages"):
+        for data in (None, {"anderes": "1"}):
+            response = client.post(url, data=data, headers=AUTH)
+
+            assert response.status_code == 422, url
+            [error] = response.json()["detail"]
+            assert (error["loc"], error["msg"]) == (["body", "files"], "Field required"), url
+
+
+@pytest.mark.parametrize("position", [0, 1])
+def test_upload_with_text_instead_of_a_file_answers_422_and_creates_nothing(
+    client: TestClient, data_dir: Path, position: int
+) -> None:
+    book_id = _create_book(client)
+    entries: list[Any] = [("files", ("foto.jpg", _jpeg(), "image/jpeg"))]
+    entries.insert(position, ("files", (None, "kein Bild")))
+
+    for url in (f"/api/books/{book_id}/pages", f"/api/books/{uuid.uuid4()}/pages"):
+        response = client.post(url, files=entries, headers=AUTH)
+
+        assert response.status_code == 422, url
+        [error] = response.json()["detail"]
+        assert error["loc"] == ["body", "files", position], url
+
+    assert _stored(data_dir, book_id) == []
+    assert _book(client, book_id)["page_count"] == 0
+
+
+def test_upload_to_unknown_book_answers_404(client: TestClient) -> None:
+    response = _upload(client, str(uuid.uuid4()), [_jpeg()])
+
+    assert response.status_code == 404
+    assert response.json() == client.get("/api/gibt-es-nicht").json()
 
 
 def test_image_over_15_mb_is_rejected_with_413(client: TestClient, data_dir: Path) -> None:

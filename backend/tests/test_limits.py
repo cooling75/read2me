@@ -222,13 +222,23 @@ def _endless_upload(mebibytes: int) -> Iterator[bytes]:
         yield b"x" * MiB
 
 
-def test_upload_over_50_mib_without_login_answers_413(client: TestClient) -> None:
+def test_upload_over_50_mib_answers_413(client: TestClient) -> None:
+    url = f"/api/books/{uuid.uuid4()}/pages"
+
+    response = client.post(url, content=_endless_upload(51), headers={**MULTIPART, **AUTH})
+
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Request Entity Too Large"}
+
+
+def test_upload_over_50_mib_without_login_answers_404(client: TestClient) -> None:
+    # Die Anmeldung kommt vor dem Body (AP-31): Die Grenze greift gar nicht erst.
     url = f"/api/books/{uuid.uuid4()}/pages"
 
     response = client.post(url, content=_endless_upload(51), headers=MULTIPART)
 
-    assert response.status_code == 413
-    assert response.json() == {"detail": "Request Entity Too Large"}
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}
 
 
 @pytest.mark.parametrize("path", ["/api/books", f"/api/books/{uuid.uuid4()}/pages"])
@@ -611,7 +621,21 @@ def test_denied_websocket_handshake_answers_429_under_uvicorn(live_port: int) ->
     assert status_line.startswith(b"HTTP/1.1 429")
 
 
-def test_oversized_upload_without_login_answers_413_under_uvicorn(live_port: int) -> None:
+def test_oversized_upload_answers_413_under_uvicorn(live_port: int) -> None:
+    timeout = httpx.Timeout(20)
+    response = httpx.post(
+        f"http://127.0.0.1:{live_port}/api/books/{uuid.uuid4()}/pages",
+        content=_endless_upload(60),
+        headers={**MULTIPART, **AUTH},
+        timeout=timeout,
+    )
+
+    assert response.status_code == 413
+
+
+def test_oversized_upload_without_login_answers_404_under_uvicorn(live_port: int) -> None:
+    # Vor AP-31 kam hier 400 „Invalid multipart data.“: Der Server hatte den Body schon
+    # gelesen und zerlegt, bevor er nach der Anmeldung fragte.
     timeout = httpx.Timeout(20)
     response = httpx.post(
         f"http://127.0.0.1:{live_port}/api/books/{uuid.uuid4()}/pages",
@@ -620,4 +644,4 @@ def test_oversized_upload_without_login_answers_413_under_uvicorn(live_port: int
         timeout=timeout,
     )
 
-    assert response.status_code == 413
+    assert response.status_code == 404
