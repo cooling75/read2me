@@ -1,0 +1,8 @@
+# All-in-One-Betrieb (AP-10). Caddy holt das Zertifikat selbst, leitet HTTP auf HTTPS um
+# und reicht WebSocket durch. Mehr steht hier mit Absicht nicht:
+# - Keine Direktive zum Zugriffsprotokoll: Sonst landeten Pfade mit Einladungstoken im Protokoll.
+# - Keine Angabe zu vertrauenswürdigen Proxys: Dann ersetzt Caddy einen mitgeschickten
+#   X-Forwarded-For, statt ihn zu ergänzen, und kein Client umgeht die Rate Limits.
+{$DOMAIN} {
+	reverse_proxy read2me:8000
+}

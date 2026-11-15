@@ -1,7 +1,10 @@
 # Betrieb
 
-Diese Anleitung gilt für eine Instanz hinter einem vorhandenen Reverse Proxy,
-bei der ersten Instanz also hinter Traefik.
+Es gibt zwei Wege. Der Standardweg läuft hinter einem vorhandenen Reverse Proxy,
+bei der ersten Instanz also hinter Traefik; ihn beschreiben die Abschnitte 1
+bis 3. Wer keinen eigenen Reverse Proxy hat, nimmt den All-in-One-Weg mit Caddy
+(Abschnitt 4). Aktualisieren, Sichern und Zurückspielen sind auf beiden Wegen
+gleich.
 
 ## 1. Voraussetzungen
 
@@ -163,7 +166,52 @@ Verbindung auch über das Standard-Zeitlimit von nginx hinaus offen. Alle
 ## 4. Ohne eigenen Proxy
 
 Wer keinen Reverse Proxy betreibt, nimmt den All-in-One-Weg mit Caddy (AP-10).
-Er bringt den Proxy mit.
+`docker-compose.aio.yml` bringt den Proxy mit: Caddy holt das Zertifikat selbst,
+leitet HTTP auf HTTPS um und reicht WebSocket durch. Der Standardweg aus den
+Abschnitten 1 bis 3 bleibt, wie er ist.
+
+**Voraussetzungen.**
+
+- Der DNS-Eintrag für `DOMAIN` zeigt auf den Server.
+- Die Ports 80 und 443 (TCP und UDP) sind frei und von außen erreichbar.
+- Docker mit Compose-Plugin ist installiert. Ein eigener Traefik ist nicht
+  nötig.
+
+**Einrichten.** `.env` wie in Abschnitt 2 anlegen: `DOMAIN`, `BASE_URL` und
+`OWNER_TOKEN`. `PROXY_NETWORK`, `TRAEFIK_ENTRYPOINT` und `TRAEFIK_CERTRESOLVER`
+spielen auf diesem Weg keine Rolle. Dazu in `.env` die Zeile ergänzen:
+
+```
+COMPOSE_FILE=docker-compose.aio.yml
+```
+
+`COMPOSE_FILE` ist eine Variable von Docker Compose, keine von read2me. Docker
+Compose liest sie aus der `.env` im Projektverzeichnis; deshalb nehmen
+`docker compose pull`, `up -d`, `logs` und beide Sicherungsskripte ohne `-f`
+die richtige Datei. Dann starten:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Mit leerem `READ2ME_IMAGE` baut stattdessen `docker compose up -d --build` das
+Image, wie in Abschnitt 2. Prüfen: `https://DOMAIN/health` antwortet mit
+`{"status": "ok"}`.
+
+**Aktualisieren, sichern, zurückspielen.** Alles wie in Abschnitt 2:
+`docker compose pull && docker compose up -d`, `scripts/backup.sh` und
+`scripts/restore.sh`.
+
+**Zertifikate.** Sie liegen im Volume `caddy-data`. Es nicht löschen, also
+`docker compose down` nie mit `-v` aufrufen: Let's Encrypt begrenzt, wie oft es
+für dieselbe Domain Zertifikate ausstellt.
+
+**Logs.** `docker compose logs caddy` zeigt die Meldungen von Caddy,
+`docker compose logs read2me` wie bisher die der Anwendung. Caddy schreibt kein
+Zugriffsprotokoll; sonst stünden Pfade mit Einladungstoken im Log.
+
+**Wechsel zwischen den Wegen.** Ein Wechsel im selben Verzeichnis behält die
+Bücher: Beide Dateien nennen dasselbe Volume `read2me-data`.
 
 ## 5. Releases
 

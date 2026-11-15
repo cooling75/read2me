@@ -1,0 +1,34 @@
+# All-in-One-Betrieb (AP-10): read2me mit Caddy als Reverse Proxy, für alle ohne eigenen
+# Proxy. Eigenständig, kein Override von docker-compose.yml. Ausgewählt wird die Datei in
+# .env mit COMPOSE_FILE=docker-compose.aio.yml (siehe docs/betrieb.md, Abschnitt 4).
+# Nur Caddy veröffentlicht Ports; read2me ist allein über das Netzwerk dieser Datei erreichbar.
+services:
+  read2me:
+    image: ${READ2ME_IMAGE:-read2me:local}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - read2me-data:${DATA_DIR}
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    depends_on:
+      - read2me
+    # Nur DOMAIN, kein env_file: OWNER_TOKEN gehört nicht in diesen Container.
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  read2me-data:
+  caddy-data:
+  caddy-config:

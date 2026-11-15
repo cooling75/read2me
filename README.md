@@ -40,8 +40,9 @@ Sitzung läuft.
 - Eine eigene Domain oder Subdomain, deren DNS-Eintrag auf den Server zeigt.
 - Ein Reverse Proxy mit HTTPS. Vorgesehen ist ein Traefik, der schon auf dem
   Server läuft und Zertifikate holt. Andere Proxys gehen auch, siehe
-  [docs/betrieb.md](docs/betrieb.md). Ein Weg ganz ohne eigenen Proxy ist
-  geplant, aber noch nicht fertig.
+  [docs/betrieb.md](docs/betrieb.md). Wer keinen eigenen Proxy hat, nimmt den
+  Weg mit Caddy: Er bringt den Proxy mit und holt das Zertifikat selbst, dafür
+  müssen die Ports 80 und 443 (TCP und UDP) frei sein.
 - HTTPS ist Pflicht: Die Anmeldung nutzt ein sicheres Cookie, das Browser nur
   über HTTPS schicken.
 - Speicherplatz für die Bücher: je Buch einige zehn MB, höchstens 200 MiB.
@@ -77,6 +78,9 @@ Sitzung läuft.
    | `TRAEFIK_CERTRESOLVER` | Certresolver aus der Traefik-Konfiguration, etwa `letsencrypt` |
    | `READ2ME_IMAGE` | Fertiges Image: `ghcr.io/cooling75/read2me:1` ist immer die neueste Version 1.x, eine feste Version etwa `ghcr.io/cooling75/read2me:1.3.0`; leer lassen, um selbst zu bauen |
    | `INVITE_TTL_HOURS` | Gültigkeit der Links in Stunden, Standard 4 |
+
+   Ohne eigenen Proxy gilt [docs/betrieb.md](docs/betrieb.md), Abschnitt 4; die
+   Traefik-Variablen entfallen dann.
 
    `DATA_DIR` und `FORWARDED_ALLOW_IPS` bleiben, wie sie sind. Einen
    `OWNER_TOKEN` erzeugt dieser Befehl:
