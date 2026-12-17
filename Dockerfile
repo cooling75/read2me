@@ -24,7 +24,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 # uv ist nur für diesen Schritt eingebunden und fehlt im fertigen Image.
-RUN --mount=from=ghcr.io/astral-sh/uv:0.13.16,source=/uv,target=/bin/uv \
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.17,source=/uv,target=/bin/uv \
     uv sync --frozen --no-dev
 COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
