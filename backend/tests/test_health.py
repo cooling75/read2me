@@ -47,6 +47,39 @@ def startup_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
 
 
+def test_startup_rejects_example_owner_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    startup_env(monkeypatch, tmp_path)
+    example = Path(__file__).resolve().parents[2] / ".env.example"
+    placeholder = next(
+        line.removeprefix("OWNER_TOKEN=")
+        for line in example.read_text(encoding="utf-8").splitlines()
+        if line.startswith("OWNER_TOKEN=")
+    )
+    monkeypatch.setenv("OWNER_TOKEN", placeholder)
+
+    with pytest.raises(ConfigError, match="OWNER_TOKEN.*Platzhalter") as error, TestClient(app):
+        pass
+
+    assert placeholder not in str(error.value)
+    log = capsys.readouterr().err
+    assert "owner_token_placeholder" in log
+    assert placeholder not in log
+    assert not any(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("token", ["x", "ERSETZEN-DURCH-EIGENEN-ZUFALLSWERT-privat"])
+def test_startup_accepts_custom_owner_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, token: str
+) -> None:
+    startup_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("OWNER_TOKEN", token)
+
+    with TestClient(app) as client:
+        assert client.post("/api/login", json={"token": token}).status_code == 204
+
+
 def log_entries(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
     lines = capsys.readouterr().err.splitlines()
     return [json.loads(line) for line in lines if line.startswith("{")]
