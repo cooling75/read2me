@@ -1,5 +1,6 @@
 """Konfiguration aus Umgebungsvariablen."""
 
+import logging
 import os
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -45,8 +46,18 @@ def _positive_int(name: str, default: int) -> int:
 
 
 def load_settings() -> Settings:
+    owner_token = _required("OWNER_TOKEN")
+    if owner_token == "ERSETZEN-DURCH-EIGENEN-ZUFALLSWERT":
+        message = (
+            "OWNER_TOKEN enthält noch den Platzhalter aus .env.example. "
+            "Bitte einen eigenen Zufallswert erzeugen."
+        )
+        # Unser JSON-Formatter lässt den Text der Ausnahme weg.
+        logging.getLogger(__name__).error(message, extra={"event": "owner_token_placeholder"})
+        raise ConfigError(message)
+
     return Settings(
-        owner_token=_required("OWNER_TOKEN"),
+        owner_token=owner_token,
         data_dir=Path(os.environ.get("DATA_DIR") or "./data"),
         base_url=_required("BASE_URL"),
         invite_ttl_hours=_positive_int("INVITE_TTL_HOURS", DEFAULT_INVITE_TTL_HOURS),
