@@ -5,6 +5,18 @@ einer Hauptversion genügt für ein Update das neue Image (siehe „Aktualisiere
 im [README](README.md)). Die Zeile „Beim Update zu tun“ sagt, ob darüber
 hinaus etwas nötig ist.
 
+## 1.3.1 – 27. Dezember 2026
+
+- Seiten-Upload: Die Anmeldung wird geprüft, bevor der Server die hochgeladenen
+  Dateien einliest. Der bereits vorhandene Fix ist damit auch im veröffentlichten
+  Image enthalten.
+- Der Server startet nicht mehr, wenn `OWNER_TOKEN` noch den Platzhalter
+  `ERSETZEN-DURCH-EIGENEN-ZUFALLSWERT` aus der Beispielkonfiguration enthält.
+
+**Beim Update zu tun:** nichts bei bereits eingerichteten Instanzen. Wer noch
+den Beispiel-Platzhalter als `OWNER_TOKEN` verwendet, muss ihn vor dem Start
+durch einen eigenen Zufallswert ersetzen.
+
 ## 1.3.0 – 14. November 2026
 
 - Bücher sichern: Auf der Startseite lädt „Alle Bücher sichern“ eine ZIP-Datei
